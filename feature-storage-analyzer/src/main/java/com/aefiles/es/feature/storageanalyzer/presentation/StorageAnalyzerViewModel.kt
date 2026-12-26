@@ -21,6 +21,7 @@ data class StorageAnalyzerUiState(
     val selectedCategory: StorageCategory? = null,
     val categoryFiles: List<AnalyzedFileItem> = emptyList(),
     val isLoadingCategoryFiles: Boolean = false,
+    val showDuplicatesSheet: Boolean = false,
     val userMessage: String? = null
 )
 
@@ -62,6 +63,14 @@ class StorageAnalyzerViewModel @Inject constructor(
         _uiState.update { it.copy(selectedCategory = null, categoryFiles = emptyList()) }
     }
 
+    fun openDuplicatesSheet() {
+        _uiState.update { it.copy(showDuplicatesSheet = true) }
+    }
+
+    fun dismissDuplicatesSheet() {
+        _uiState.update { it.copy(showDuplicatesSheet = false) }
+    }
+
     fun deleteFile(file: File) {
         viewModelScope.launch {
             val name = file.name
@@ -69,8 +78,16 @@ class StorageAnalyzerViewModel @Inject constructor(
                 _uiState.update { state ->
                     val updatedLargest = state.report.largestFiles.filter { it.file.absolutePath != file.absolutePath }
                     val updatedCatFiles = state.categoryFiles.filter { it.file.absolutePath != file.absolutePath }
+                    val updatedGroups = state.report.duplicateGroups
+                        .map { group -> group.copy(files = group.files.filter { it.file.absolutePath != file.absolutePath }) }
+                        .filter { it.files.size >= 2 }
+                    val updatedDupCount = updatedGroups.sumOf { (it.files.size - 1).coerceAtLeast(0) }
                     state.copy(
-                        report = state.report.copy(largestFiles = updatedLargest),
+                        report = state.report.copy(
+                            largestFiles = updatedLargest,
+                            duplicateGroups = updatedGroups,
+                            duplicateFilesCount = updatedDupCount
+                        ),
                         categoryFiles = updatedCatFiles,
                         userMessage = "Deleted " + name
                     )

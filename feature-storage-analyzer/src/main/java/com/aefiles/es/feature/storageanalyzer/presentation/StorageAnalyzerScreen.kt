@@ -81,6 +81,7 @@ import com.aefiles.es.feature.mediaviewer.data.util.FileOpenerHelper
 import com.aefiles.es.feature.mediaviewer.domain.model.MediaItem
 import com.aefiles.es.feature.storageanalyzer.domain.model.AnalyzedFileItem
 import com.aefiles.es.feature.storageanalyzer.domain.model.CategoryStorageStats
+import com.aefiles.es.feature.storageanalyzer.domain.model.DuplicateFileGroup
 import com.aefiles.es.feature.storageanalyzer.domain.model.StorageCategory
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -158,6 +159,19 @@ fun StorageAnalyzerScreen(
                         QuickOptimizerCard(
                             emptyFoldersCount = uiState.report.emptyFoldersCount,
                             onClean = viewModel::cleanEmptyFolders,
+                            isDark = isDark
+                        )
+                    }
+                }
+
+                // 2b. Duplicate Files Card
+                if (uiState.report.duplicateGroups.isNotEmpty()) {
+                    item(key = "duplicates_card") {
+                        DuplicateFilesSummaryCard(
+                            duplicateCount = uiState.report.duplicateFilesCount,
+                            groupCount = uiState.report.duplicateGroups.size,
+                            reclaimableLabel = uiState.report.formattedReclaimableDuplicates,
+                            onInspect = viewModel::openDuplicatesSheet,
                             isDark = isDark
                         )
                     }
@@ -263,6 +277,73 @@ fun StorageAnalyzerScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // Duplicate Files Modal Bottom Sheet
+    if (uiState.showDuplicatesSheet) {
+        ModalBottomSheet(
+            onDismissRequest = viewModel::dismissDuplicatesSheet,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = if (isDark) Color(0xFF0F172A) else Color(0xFFFFFFFF),
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+            ) {
+                Text(
+                    text = "Duplicate Files",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                )
+                Text(
+                    text = "${uiState.report.duplicateFilesCount} extra copies • ${uiState.report.formattedReclaimableDuplicates} reclaimable",
+                    style = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+
+                if (uiState.report.duplicateGroups.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(140.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "No duplicate files remaining",
+                            style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(440.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(
+                            items = uiState.report.duplicateGroups,
+                            key = { it.sha256 }
+                        ) { group ->
+                            DuplicateGroupCard(
+                                group = group,
+                                onOpenFile = { fileItem ->
+                                    val mediaItem = FileOpenerHelper.createMediaItemFromFile(context, fileItem.file)
+                                    if (mediaItem.isMedia) {
+                                        onOpenMedia?.invoke(mediaItem)
+                                    } else {
+                                        FileOpenerHelper.openWithChooser(context, fileItem.file)
+                                    }
+                                },
+                                onDeleteFile = { fileItem -> viewModel.deleteFile(fileItem.file) },
+                                isDark = isDark
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
             }
         }
     }
@@ -693,6 +774,144 @@ private fun LargestFileCard(
                     tint = MaterialTheme.colorScheme.error.copy(alpha = 0.75f),
                     modifier = Modifier.size(18.dp)
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DuplicateFilesSummaryCard(
+    duplicateCount: Int,
+    groupCount: Int,
+    reclaimableLabel: String,
+    onInspect: () -> Unit,
+    isDark: Boolean
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onInspect),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isDark) Color(0xFF451A03).copy(alpha = 0.45f) else Color(0xFFFEF3C7).copy(alpha = 0.7f)
+        ),
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = Color(0xFFF59E0B).copy(alpha = 0.55f)
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Duplicate Files Found",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        color = if (isDark) Color(0xFFFCD34D) else Color(0xFF92400E)
+                    )
+                )
+                Text(
+                    text = "$duplicateCount extra copies in $groupCount groups • $reclaimableLabel reclaimable",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp)
+                )
+            }
+
+            Button(
+                onClick = onInspect,
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF59E0B)),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Text("Review", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DuplicateGroupCard(
+    group: DuplicateFileGroup,
+    onOpenFile: (AnalyzedFileItem) -> Unit,
+    onDeleteFile: (AnalyzedFileItem) -> Unit,
+    isDark: Boolean
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isDark) Color(0xFF131D2A) else Color(0xFFF8FAFC)
+        ),
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = if (isDark) Color(0xFF1E2F45) else Color(0xFFE2ECF2)
+        )
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${group.files.size} copies • Save ${group.formattedReclaimable}",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFF59E0B)
+                    )
+                )
+                Text(
+                    text = "SHA-256: ${group.shortHash}",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            group.files.forEach { fileItem ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onOpenFile(fileItem) }
+                        .padding(vertical = 4.dp, horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = fileItem.name,
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = fileItem.path,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(onClick = { onDeleteFile(fileItem) }) {
+                        Icon(
+                            Icons.Outlined.Delete,
+                            contentDescription = "Delete duplicate copy",
+                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
             }
         }
     }

@@ -2,8 +2,10 @@ package com.aefiles.es.feature.storageanalyzer.data
 
 import android.os.Environment
 import android.os.StatFs
+import com.aefiles.es.core.data.util.FileHashUtils
 import com.aefiles.es.feature.storageanalyzer.domain.model.AnalyzedFileItem
 import com.aefiles.es.feature.storageanalyzer.domain.model.CategoryStorageStats
+import com.aefiles.es.feature.storageanalyzer.domain.model.DuplicateFileGroup
 import com.aefiles.es.feature.storageanalyzer.domain.model.StorageAnalysisReport
 import com.aefiles.es.feature.storageanalyzer.domain.model.StorageCategory
 import kotlinx.coroutines.Dispatchers
@@ -105,6 +107,10 @@ class StorageAnalyzerRepository @Inject constructor() {
         // Top Largest Files (> 20 MB or top 30)
         val largest = allFiles.sortedByDescending { it.size }.take(30)
 
+        // 3-stage duplicate detection: exact size -> partial hash -> full SHA-256
+        val duplicateGroups = findDuplicates(allFiles)
+        val duplicateCount = duplicateGroups.sumOf { (it.files.size - 1).coerceAtLeast(0) }
+
         emit(
             StorageAnalysisReport(
                 totalStorageBytes = totalBytes,
@@ -114,7 +120,8 @@ class StorageAnalyzerRepository @Inject constructor() {
                 categories = categoryStats,
                 largestFiles = largest,
                 emptyFoldersCount = emptyFoldersCount,
-                duplicateFilesCount = 0,
+                duplicateFilesCount = duplicateCount,
+                duplicateGroups = duplicateGroups,
                 isScanning = false,
                 scannedFilesCount = totalScanned
             )
@@ -176,5 +183,59 @@ class StorageAnalyzerRepository @Inject constructor() {
 
         cleanDir(root, 0)
         return deletedCount
+    }
+
+    companion object {
+        /**
+         * Groups duplicate files using a 3-stage pipeline:
+         * 1. Exact file size (skipping zero-byte files)
+         * 2. Partial SHA-256 fingerprint (head + tail 64 KB)
+         * 3. Full SHA-256 digest
+         */
+        fun findDuplicates(files: List<AnalyzedFileItem>): List<DuplicateFileGroup> {
+            val candidatesBySize = files
+                .filter { it.size > 0L && it.file.isFile && it.file.canRead() }
+                .groupBy { it.size }
+                .values
+                .filter { it.size >= 2 }
+
+            val results = mutableListOf<DuplicateFileGroup>()
+
+            for (sizeGroup in candidatesBySize) {
+                val byPartial = sizeGroup.groupBy { item ->
+                    try {
+                        FileHashUtils.computePartialHash(item.file)
+                    } catch (e: Exception) {
+                        null
+                    }
+                }.filterKeys { it != null }
+
+                for ((_, partialGroup) in byPartial) {
+                    if (partialGroup.size < 2) continue
+
+                    val byFullHash = partialGroup.groupBy { item ->
+                        try {
+                            FileHashUtils.computeSha256(item.file)
+                        } catch (e: Exception) {
+                            null
+                        }
+                    }.filterKeys { it != null }
+
+                    for ((hash, exactGroup) in byFullHash) {
+                        if (exactGroup.size >= 2 && hash != null) {
+                            results.add(
+                                DuplicateFileGroup(
+                                    sha256 = hash,
+                                    sizeBytes = exactGroup.first().size,
+                                    files = exactGroup.sortedBy { it.path }
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            return results.sortedByDescending { it.reclaimableBytes }
+        }
     }
 }

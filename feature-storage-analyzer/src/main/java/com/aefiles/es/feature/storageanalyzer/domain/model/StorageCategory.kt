@@ -81,9 +81,16 @@ data class StorageAnalysisReport(
     val largestFiles: List<AnalyzedFileItem> = emptyList(),
     val emptyFoldersCount: Int = 0,
     val duplicateFilesCount: Int = 0,
+    val duplicateGroups: List<DuplicateFileGroup> = emptyList(),
     val isScanning: Boolean = false,
     val scannedFilesCount: Int = 0
 ) {
+    val reclaimableDuplicateBytes: Long
+        get() = duplicateGroups.sumOf { it.reclaimableBytes }
+
+    val formattedReclaimableDuplicates: String
+        get() = formatSize(reclaimableDuplicateBytes)
+
     val formattedTotal: String
         get() = formatSize(totalStorageBytes)
 
@@ -99,6 +106,26 @@ data class StorageAnalysisReport(
         val digitGroups = (Math.log10(bytes.toDouble()) / Math.log10(1024.0)).toInt().coerceIn(0, 4)
         return String.format("%.1f %s", bytes / Math.pow(1024.0, digitGroups.toDouble()), units[digitGroups])
     }
+}
+
+data class DuplicateFileGroup(
+    val sha256: String,
+    val sizeBytes: Long,
+    val files: List<AnalyzedFileItem>
+) {
+    val reclaimableBytes: Long
+        get() = if (files.size > 1) sizeBytes * (files.size - 1) else 0L
+
+    val shortHash: String
+        get() = sha256.take(12)
+
+    val formattedReclaimable: String
+        get() {
+            if (reclaimableBytes <= 0) return "0 B"
+            val units = arrayOf("B", "KB", "MB", "GB", "TB")
+            val digitGroups = (Math.log10(reclaimableBytes.toDouble()) / Math.log10(1024.0)).toInt().coerceIn(0, 4)
+            return String.format(java.util.Locale.US, "%.1f %s", reclaimableBytes / Math.pow(1024.0, digitGroups.toDouble()), units[digitGroups])
+        }
 }
 
 data class AnalyzedFileItem(

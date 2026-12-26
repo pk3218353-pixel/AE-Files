@@ -18,7 +18,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -27,16 +29,28 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.aefiles.es.core.data.model.StorageItem
+import com.aefiles.es.core.data.util.FileHashUtils
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -49,6 +63,12 @@ fun FilePropertiesDialog(
     val isDark = LocalAeGlassTokens.current.isDark
     val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
     val dateStr = if (item.lastModified > 0) sdf.format(Date(item.lastModified)) else "Unknown"
+    val coroutineScope = rememberCoroutineScope()
+    val clipboardManager = LocalClipboardManager.current
+    var isHashing by remember { mutableStateOf(false) }
+    var sha256 by remember { mutableStateOf<String?>(null) }
+    var md5 by remember { mutableStateOf<String?>(null) }
+    var hashError by remember { mutableStateOf<String?>(null) }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -113,6 +133,78 @@ fun FilePropertiesDialog(
                 PropertyRow(label = "Modified", value = dateStr, isMonospace = true)
                 PropertyRow(label = "Path", value = item.path, isMonospace = true)
 
+                if (!item.isDirectory && !item.isSaf) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    when {
+                        sha256 != null && md5 != null -> {
+                            ChecksumRow(
+                                label = "SHA-256",
+                                value = sha256!!,
+                                onCopy = { clipboardManager.setText(AnnotatedString(sha256!!)) }
+                            )
+                            ChecksumRow(
+                                label = "MD5",
+                                value = md5!!,
+                                onCopy = { clipboardManager.setText(AnnotatedString(md5!!)) }
+                            )
+                        }
+                        isHashing -> {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(vertical = 4.dp)
+                            ) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Text(
+                                    text = "Computing SHA-256 & MD5...",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        else -> {
+                            if (hashError != null) {
+                                Text(
+                                    text = hashError!!,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                            TextButton(
+                                onClick = {
+                                    isHashing = true
+                                    hashError = null
+                                    coroutineScope.launch {
+                                        val result = withContext(Dispatchers.IO) {
+                                            try {
+                                                val file = File(item.path)
+                                                if (!file.exists() || !file.canRead()) {
+                                                    throw IllegalStateException("File is not readable")
+                                                }
+                                                Pair(FileHashUtils.computeSha256(file), FileHashUtils.computeMd5(file))
+                                            } catch (e: Exception) {
+                                                e
+                                            }
+                                        }
+                                        isHashing = false
+                                        if (result is Pair<*, *>) {
+                                            sha256 = result.first as String
+                                            md5 = result.second as String
+                                        } else if (result is Exception) {
+                                            hashError = "Checksum failed: ${result.message}"
+                                        }
+                                    }
+                                }
+                            ) {
+                                Text("Calculate SHA-256 / MD5 Checksums", fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(18.dp))
 
                 val context = androidx.compose.ui.platform.LocalContext.current
@@ -157,6 +249,47 @@ fun FilePropertiesDialog(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ChecksumRow(
+    label: String,
+    value: String,
+    onCopy: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium
+            ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(64.dp)
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontSize = 10.sp,
+                fontFamily = FontFamily.Monospace
+            ),
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+        IconButton(onClick = onCopy, modifier = Modifier.size(24.dp)) {
+            Icon(
+                imageVector = Icons.Outlined.ContentCopy,
+                contentDescription = "Copy $label",
+                modifier = Modifier.size(14.dp),
+                tint = MaterialTheme.colorScheme.primary
+            )
         }
     }
 }
