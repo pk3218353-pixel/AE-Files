@@ -3,6 +3,8 @@ package com.aefiles.es.feature.localfiles.presentation
 import com.aefiles.es.core.data.model.FileOperationProgress
 import com.aefiles.es.core.data.model.StorageItem
 import com.aefiles.es.core.data.model.StorageStats
+import com.aefiles.es.core.data.repository.BookmarkItem
+import com.aefiles.es.core.data.repository.TrashItem
 import com.aefiles.es.feature.localfiles.presentation.components.FileSortOrder
 import com.aefiles.es.feature.localfiles.presentation.components.FileViewMode
 import com.aefiles.es.feature.localfiles.presentation.components.LocalFileCategoryFilter
@@ -45,8 +47,18 @@ data class LocalFilesUiState(
     val hasStoragePermission: Boolean = true,
     val isDarkTheme: Boolean = false,
     val watchPath: String = "/storage/emulated/0/",
-    val watchErrors: Int = 0
+    val watchErrors: Int = 0,
+    val bookmarks: List<BookmarkItem> = emptyList(),
+    val showBookmarksSheet: Boolean = false,
+    val trashItems: List<TrashItem> = emptyList(),
+    val showTrashSheet: Boolean = false
 ) {
+    val isCurrentPathBookmarked: Boolean
+        get() {
+            val normalized = currentPath.trimEnd('/')
+            return normalized.isNotBlank() && bookmarks.any { it.path.trimEnd('/') == normalized }
+        }
+
     val canNavigateUp: Boolean
         get() {
             if (currentPath.isBlank() || currentPath == "root") return false

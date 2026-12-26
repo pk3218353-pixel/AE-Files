@@ -7,7 +7,14 @@ import com.aefiles.es.core.data.model.Resource
 import com.aefiles.es.core.data.model.StorageItem
 import com.aefiles.es.core.data.preferences.AppThemeMode
 import com.aefiles.es.core.data.preferences.UserPreferencesRepository
+import com.aefiles.es.core.data.repository.BookmarkItem
+import com.aefiles.es.core.data.repository.BookmarksRepository
+import com.aefiles.es.core.data.repository.TrashItem
+import com.aefiles.es.core.data.repository.TrashManager
 import com.aefiles.es.feature.localfiles.domain.CopyFilesUseCase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 import com.aefiles.es.feature.localfiles.domain.CreateFolderUseCase
 import com.aefiles.es.feature.localfiles.domain.DeleteFilesUseCase
 import com.aefiles.es.feature.localfiles.domain.GetLocalFilesUseCase
@@ -37,7 +44,9 @@ class LocalFilesViewModel @Inject constructor(
     private val moveFilesUseCase: MoveFilesUseCase,
     private val searchFilesUseCase: SearchFilesUseCase,
     private val getStorageStatsUseCase: GetStorageStatsUseCase,
-    private val preferencesRepository: UserPreferencesRepository
+    private val preferencesRepository: UserPreferencesRepository,
+    private val bookmarksRepository: BookmarksRepository,
+    private val trashManager: TrashManager
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(LocalFilesUiState())
@@ -59,8 +68,84 @@ class LocalFilesViewModel @Inject constructor(
                 }
             }
         }
+        viewModelScope.launch {
+            bookmarksRepository.bookmarks.collect { list ->
+                _uiState.update { it.copy(bookmarks = list) }
+            }
+        }
         loadDirectory("/storage/emulated/0")
         loadStats()
+    }
+
+    fun toggleCurrentFolderBookmark() {
+        val current = _uiState.value.currentPath
+        if (current.isBlank()) return
+        val label = current.trimEnd('/').substringAfterLast('/').ifBlank { "Storage" }
+        val added = bookmarksRepository.toggleBookmark(current, label, isDirectory = true)
+        _uiState.update {
+            it.copy(userMessage = if (added) "Bookmarked '$label'" else "Removed bookmark '$label'")
+        }
+    }
+
+    fun removeBookmark(item: BookmarkItem) {
+        bookmarksRepository.removeBookmark(item.path)
+        _uiState.update { it.copy(userMessage = "Removed bookmark '${item.label}'") }
+    }
+
+    fun openBookmarksSheet() {
+        _uiState.update { it.copy(showBookmarksSheet = true) }
+    }
+
+    fun dismissBookmarksSheet() {
+        _uiState.update { it.copy(showBookmarksSheet = false) }
+    }
+
+    fun openTrashSheet() {
+        _uiState.update { it.copy(showTrashSheet = true) }
+        refreshTrash()
+    }
+
+    fun dismissTrashSheet() {
+        _uiState.update { it.copy(showTrashSheet = false) }
+    }
+
+    fun refreshTrash() {
+        viewModelScope.launch {
+            val entries = withContext(Dispatchers.IO) { trashManager.listTrash() }
+            _uiState.update { it.copy(trashItems = entries) }
+        }
+    }
+
+    fun restoreTrashItem(item: TrashItem) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { trashManager.restore(item) }
+            if (result.isSuccess) {
+                val restoredFile = result.getOrNull()
+                _uiState.update { it.copy(userMessage = "Restored '${restoredFile?.name ?: item.originalName}'") }
+                refreshTrash()
+                loadDirectory(_uiState.value.currentPath)
+            } else {
+                _uiState.update { it.copy(userMessage = "Restore failed: ${result.exceptionOrNull()?.message}") }
+            }
+        }
+    }
+
+    fun deleteTrashPermanently(item: TrashItem) {
+        viewModelScope.launch {
+            val deleted = withContext(Dispatchers.IO) { trashManager.deletePermanently(item) }
+            _uiState.update {
+                it.copy(userMessage = if (deleted) "Deleted '${item.originalName}' permanently" else "Failed to delete '${item.originalName}'")
+            }
+            refreshTrash()
+        }
+    }
+
+    fun emptyTrash() {
+        viewModelScope.launch {
+            val count = withContext(Dispatchers.IO) { trashManager.emptyTrash() }
+            _uiState.update { it.copy(userMessage = "Emptied $count item(s) from Recycle Bin") }
+            refreshTrash()
+        }
     }
 
     fun toggleTheme() {
@@ -254,8 +339,35 @@ class LocalFilesViewModel @Inject constructor(
         }
     }
 
-    fun deleteConfirmed(items: List<StorageItem>) {
+    fun deleteConfirmed(items: List<StorageItem>, moveToTrash: Boolean = false) {
         dismissDialog()
+        if (moveToTrash && items.all { !it.isSaf }) {
+            viewModelScope.launch {
+                var moved = 0
+                val failed = mutableListOf<String>()
+                withContext(Dispatchers.IO) {
+                    for (item in items) {
+                        val res = trashManager.moveToTrash(File(item.path))
+                        if (res.isSuccess) moved++ else failed.add(item.name)
+                    }
+                }
+                _uiState.update {
+                    it.copy(
+                        selectedItemIds = emptySet(),
+                        isMultiSelectMode = false,
+                        userMessage = if (failed.isEmpty()) {
+                            "Moved $moved item(s) to Recycle Bin"
+                        } else {
+                            "Moved $moved, failed ${failed.size}: ${failed.take(2).joinToString()}"
+                        }
+                    )
+                }
+                loadDirectory(_uiState.value.currentPath)
+                refreshTrash()
+            }
+            return
+        }
+
         operationJob?.cancel()
         operationJob = viewModelScope.launch {
             deleteFilesUseCase(items).collect { progress ->

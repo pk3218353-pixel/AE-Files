@@ -33,8 +33,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.outlined.BookmarkAdd
+import androidx.compose.material.icons.outlined.BookmarkRemove
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FolderOff
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
@@ -73,7 +77,9 @@ import com.aefiles.es.core.data.model.FileOperationProgress
 import com.aefiles.es.core.data.model.StorageItem
 import com.aefiles.es.core.ui.components.AeTopAppBar
 import com.aefiles.es.feature.localfiles.presentation.components.BatchActionBar
+import com.aefiles.es.feature.localfiles.presentation.components.BookmarksSheet
 import com.aefiles.es.feature.localfiles.presentation.components.BreadcrumbBar
+import com.aefiles.es.feature.localfiles.presentation.components.TrashSheet
 import com.aefiles.es.feature.localfiles.presentation.components.CategoryChipsBar
 import com.aefiles.es.feature.localfiles.presentation.components.CreateFolderDialog
 import com.aefiles.es.feature.localfiles.presentation.components.DeleteConfirmDialog
@@ -185,6 +191,39 @@ fun LocalFilesScreen(
                         },
                         leadingIcon = {
                             Icon(Icons.Outlined.Refresh, contentDescription = null)
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (uiState.isCurrentPathBookmarked) "Unpin Folder" else "Bookmark Folder") },
+                        onClick = {
+                            isTopMenuOpen = false
+                            viewModel.toggleCurrentFolderBookmark()
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (uiState.isCurrentPathBookmarked) Icons.Outlined.BookmarkRemove else Icons.Outlined.BookmarkAdd,
+                                contentDescription = null
+                            )
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Bookmarks") },
+                        onClick = {
+                            isTopMenuOpen = false
+                            viewModel.openBookmarksSheet()
+                        },
+                        leadingIcon = {
+                            Icon(Icons.Outlined.Bookmark, contentDescription = null)
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Recycle Bin") },
+                        onClick = {
+                            isTopMenuOpen = false
+                            viewModel.openTrashSheet()
+                        },
+                        leadingIcon = {
+                            Icon(Icons.Outlined.DeleteOutline, contentDescription = null)
                         }
                     )
                     DropdownMenuItem(
@@ -799,10 +838,15 @@ fun LocalFilesScreen(
                 )
             }
             is DialogState.DeleteConfirm -> {
+                val canMoveToTrash = dialog.items.isNotEmpty() && dialog.items.all { !it.isSaf }
                 DeleteConfirmDialog(
                     items = dialog.items,
                     onConfirm = { viewModel.deleteConfirmed(dialog.items) },
-                    onDismiss = { viewModel.dismissDialog() }
+                    onDismiss = { viewModel.dismissDialog() },
+                    allowMoveToTrash = canMoveToTrash,
+                    onConfirmWithTrashOption = { moveToTrash ->
+                        viewModel.deleteConfirmed(dialog.items, moveToTrash = moveToTrash)
+                    }
                 )
             }
             is DialogState.Inspect -> {
@@ -819,6 +863,28 @@ fun LocalFilesScreen(
             OperationProgressDialog(
                 progress = inProgress,
                 onCancel = { viewModel.cancelOperation() }
+            )
+        }
+
+        if (uiState.showBookmarksSheet) {
+            BookmarksSheet(
+                bookmarks = uiState.bookmarks,
+                onOpenBookmark = { bookmark ->
+                    viewModel.dismissBookmarksSheet()
+                    viewModel.loadDirectory(bookmark.path)
+                },
+                onRemoveBookmark = viewModel::removeBookmark,
+                onDismiss = viewModel::dismissBookmarksSheet
+            )
+        }
+
+        if (uiState.showTrashSheet) {
+            TrashSheet(
+                items = uiState.trashItems,
+                onRestore = viewModel::restoreTrashItem,
+                onDeletePermanently = viewModel::deleteTrashPermanently,
+                onEmptyTrash = viewModel::emptyTrash,
+                onDismiss = viewModel::dismissTrashSheet
             )
         }
     }
