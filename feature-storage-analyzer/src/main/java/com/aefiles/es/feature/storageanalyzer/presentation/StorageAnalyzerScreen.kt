@@ -83,6 +83,7 @@ import com.aefiles.es.feature.storageanalyzer.domain.model.AnalyzedFileItem
 import com.aefiles.es.feature.storageanalyzer.domain.model.CategoryStorageStats
 import com.aefiles.es.feature.storageanalyzer.domain.model.DuplicateFileGroup
 import com.aefiles.es.feature.storageanalyzer.domain.model.StorageCategory
+import com.aefiles.es.feature.storageanalyzer.presentation.components.StorageTreemapCard
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -151,6 +152,17 @@ fun StorageAnalyzerScreen(
                         report = uiState.report,
                         isDark = isDark
                     )
+                }
+
+                // 1b. Interactive Storage Treemap Visualization
+                if (uiState.report.categories.any { it.totalBytes > 0L }) {
+                    item(key = "storage_treemap_card") {
+                        StorageTreemapCard(
+                            categories = uiState.report.categories,
+                            onCategoryClick = { category -> viewModel.selectCategory(category) },
+                            isDark = isDark
+                        )
+                    }
                 }
 
                 // 2. Storage Optimizer Card
