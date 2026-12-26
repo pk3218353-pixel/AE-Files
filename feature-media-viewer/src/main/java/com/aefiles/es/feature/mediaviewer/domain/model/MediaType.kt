@@ -4,6 +4,7 @@ enum class MediaType(val label: String) {
     IMAGE("Image"),
     VIDEO("Video"),
     AUDIO("Audio"),
+    TEXT("Text"),
     DOCUMENT("Document"),
     ARCHIVE("Archive"),
     OTHER("File");

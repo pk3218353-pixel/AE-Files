@@ -61,6 +61,7 @@ import com.aefiles.es.core.ui.theme.LocalAeGlassTokens
 import com.aefiles.es.feature.appmanager.presentation.AppManagerScreen
 import com.aefiles.es.feature.archive.presentation.ArchiveBrowserScreen
 import com.aefiles.es.feature.localfiles.presentation.LocalFilesScreen
+import com.aefiles.es.feature.mediaviewer.data.util.TextFileHelper
 import com.aefiles.es.feature.mediaviewer.domain.model.MediaItem
 import com.aefiles.es.feature.mediaviewer.domain.model.MediaType
 import com.aefiles.es.feature.mediaviewer.presentation.UniversalMediaViewerScreen
@@ -137,10 +138,12 @@ fun MainScreen(
             when (currentTab) {
                 MainTab.FILES -> LocalFilesScreen(
                     onOpenFile = { storageItem ->
-                        val mediaType = when (storageItem.category) {
-                            FileCategory.IMAGE -> MediaType.IMAGE
-                            FileCategory.VIDEO -> MediaType.VIDEO
-                            FileCategory.AUDIO -> MediaType.AUDIO
+                        val mediaType = when {
+                            storageItem.category == FileCategory.IMAGE -> MediaType.IMAGE
+                            storageItem.category == FileCategory.VIDEO -> MediaType.VIDEO
+                            storageItem.category == FileCategory.AUDIO -> MediaType.AUDIO
+                            storageItem.category == FileCategory.CODE -> MediaType.TEXT
+                            TextFileHelper.isTextFile(storageItem.name) -> MediaType.TEXT
                             else -> when (storageItem.extension.lowercase()) {
                                 "jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "svg" -> MediaType.IMAGE
                                 "mp4", "mkv", "avi", "mov", "webm", "flv", "3gp", "ts" -> MediaType.VIDEO

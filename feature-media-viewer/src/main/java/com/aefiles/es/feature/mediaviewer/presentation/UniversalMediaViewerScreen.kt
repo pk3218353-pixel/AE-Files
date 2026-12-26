@@ -32,6 +32,7 @@ import com.aefiles.es.feature.mediaviewer.domain.model.MediaItem
 import com.aefiles.es.feature.mediaviewer.domain.model.MediaType
 import com.aefiles.es.feature.mediaviewer.presentation.audio.AudioPlayerScreen
 import com.aefiles.es.feature.mediaviewer.presentation.image.ImageViewerScreen
+import com.aefiles.es.feature.mediaviewer.presentation.text.TextEditorScreen
 import com.aefiles.es.feature.mediaviewer.presentation.video.VideoPlayerScreen
 import java.io.File
 
@@ -60,6 +61,13 @@ fun UniversalMediaViewerScreen(
         }
         MediaType.AUDIO -> {
             AudioPlayerScreen(
+                mediaItem = mediaItem,
+                onBack = onBack,
+                modifier = modifier
+            )
+        }
+        MediaType.TEXT -> {
+            TextEditorScreen(
                 mediaItem = mediaItem,
                 onBack = onBack,
                 modifier = modifier
