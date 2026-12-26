@@ -848,7 +848,7 @@ class LocalFilesRepositoryImpl @Inject constructor(
             return null
         }
 
-        internal fun getUniqueDestination(targetDir: File, fileName: String): File {
+        fun getUniqueDestination(targetDir: File, fileName: String): File {
             var targetFile = File(targetDir, fileName)
             if (!targetFile.exists()) return targetFile
 

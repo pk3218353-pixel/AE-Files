@@ -58,6 +58,7 @@ dependencies {
     implementation(project(":core-ui"))
     implementation(project(":feature-media-viewer"))
     implementation(project(":feature-archive"))
+    implementation(libs.libaums)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

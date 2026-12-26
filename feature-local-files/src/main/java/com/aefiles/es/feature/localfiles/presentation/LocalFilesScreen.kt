@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FolderOff
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Usb
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
@@ -80,6 +81,7 @@ import com.aefiles.es.feature.localfiles.presentation.components.BatchActionBar
 import com.aefiles.es.feature.localfiles.presentation.components.BookmarksSheet
 import com.aefiles.es.feature.localfiles.presentation.components.BreadcrumbBar
 import com.aefiles.es.feature.localfiles.presentation.components.TrashSheet
+import com.aefiles.es.feature.localfiles.presentation.components.UsbOtgSheet
 import com.aefiles.es.feature.localfiles.presentation.components.CategoryChipsBar
 import com.aefiles.es.feature.localfiles.presentation.components.CreateFolderDialog
 import com.aefiles.es.feature.localfiles.presentation.components.DeleteConfirmDialog
@@ -224,6 +226,16 @@ fun LocalFilesScreen(
                         },
                         leadingIcon = {
                             Icon(Icons.Outlined.DeleteOutline, contentDescription = null)
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("USB OTG Drives") },
+                        onClick = {
+                            isTopMenuOpen = false
+                            viewModel.openUsbSheet()
+                        },
+                        leadingIcon = {
+                            Icon(Icons.Outlined.Usb, contentDescription = null)
                         }
                     )
                     DropdownMenuItem(
@@ -885,6 +897,24 @@ fun LocalFilesScreen(
                 onDeletePermanently = viewModel::deleteTrashPermanently,
                 onEmptyTrash = viewModel::emptyTrash,
                 onDismiss = viewModel::dismissTrashSheet
+            )
+        }
+
+        if (uiState.showUsbSheet) {
+            UsbOtgSheet(
+                drives = uiState.usbDrives,
+                activeDrive = uiState.activeUsbDrive,
+                currentPath = uiState.usbCurrentPath,
+                entries = uiState.usbEntries,
+                isLoading = uiState.isUsbLoading,
+                statusMessage = uiState.usbStatusMessage,
+                onRefreshDrives = viewModel::refreshUsbDrives,
+                onSelectDrive = viewModel::selectUsbDrive,
+                onOpenEntry = viewModel::openUsbEntry,
+                onNavigateUp = viewModel::navigateUsbUp,
+                onCopyToDownloads = viewModel::copyUsbEntryToDownloads,
+                onDeleteEntry = viewModel::deleteUsbEntry,
+                onDismiss = viewModel::dismissUsbSheet
             )
         }
     }

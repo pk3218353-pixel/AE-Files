@@ -11,6 +11,9 @@ import com.aefiles.es.core.data.repository.BookmarkItem
 import com.aefiles.es.core.data.repository.BookmarksRepository
 import com.aefiles.es.core.data.repository.TrashItem
 import com.aefiles.es.core.data.repository.TrashManager
+import com.aefiles.es.feature.localfiles.data.usb.UsbDriveInfo
+import com.aefiles.es.feature.localfiles.data.usb.UsbFileEntry
+import com.aefiles.es.feature.localfiles.data.usb.UsbOtgManager
 import com.aefiles.es.feature.localfiles.domain.CopyFilesUseCase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -46,7 +49,8 @@ class LocalFilesViewModel @Inject constructor(
     private val getStorageStatsUseCase: GetStorageStatsUseCase,
     private val preferencesRepository: UserPreferencesRepository,
     private val bookmarksRepository: BookmarksRepository,
-    private val trashManager: TrashManager
+    private val trashManager: TrashManager,
+    private val usbOtgManager: UsbOtgManager
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(LocalFilesUiState())
@@ -146,6 +150,145 @@ class LocalFilesViewModel @Inject constructor(
             _uiState.update { it.copy(userMessage = "Emptied $count item(s) from Recycle Bin") }
             refreshTrash()
         }
+    }
+
+    fun openUsbSheet() {
+        _uiState.update { it.copy(showUsbSheet = true, usbStatusMessage = null) }
+        refreshUsbDrives()
+    }
+
+    fun dismissUsbSheet() {
+        _uiState.update { it.copy(showUsbSheet = false, usbStatusMessage = null) }
+    }
+
+    fun refreshUsbDrives() {
+        val drives = usbOtgManager.listConnectedDrives()
+        _uiState.update {
+            it.copy(
+                usbDrives = drives,
+                activeUsbDrive = if (drives.any { d -> d.deviceId == it.activeUsbDrive?.deviceId }) it.activeUsbDrive else null,
+                usbStatusMessage = if (drives.isEmpty()) null else it.usbStatusMessage
+            )
+        }
+    }
+
+    fun selectUsbDrive(drive: UsbDriveInfo) {
+        if (drive.hasPermission) {
+            mountAndLoadUsb(drive.deviceId)
+        } else {
+            _uiState.update { it.copy(usbStatusMessage = "Requesting USB permission...") }
+            usbOtgManager.requestPermission(drive.deviceId) { granted ->
+                if (granted) {
+                    mountAndLoadUsb(drive.deviceId)
+                } else {
+                    _uiState.update { it.copy(usbStatusMessage = "USB permission denied") }
+                }
+            }
+        }
+    }
+
+    private fun mountAndLoadUsb(deviceId: Int) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isUsbLoading = true, usbStatusMessage = null) }
+            val mounted = usbOtgManager.mountDrive(deviceId)
+            if (mounted.isFailure) {
+                _uiState.update {
+                    it.copy(
+                        isUsbLoading = false,
+                        usbStatusMessage = "Mount failed: ${mounted.exceptionOrNull()?.message}"
+                    )
+                }
+                return@launch
+            }
+            val driveInfo = mounted.getOrThrow()
+            val listRes = usbOtgManager.listDirectory("/")
+            _uiState.update {
+                it.copy(
+                    isUsbLoading = false,
+                    activeUsbDrive = driveInfo,
+                    usbCurrentPath = "/",
+                    usbEntries = listRes.getOrDefault(emptyList()),
+                    usbStatusMessage = listRes.exceptionOrNull()?.message
+                )
+            }
+        }
+    }
+
+    fun openUsbEntry(entry: UsbFileEntry) {
+        if (!entry.isDirectory) {
+            copyUsbEntryToDownloads(entry)
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isUsbLoading = true, usbStatusMessage = null) }
+            val listRes = usbOtgManager.listDirectory(entry.path)
+            _uiState.update {
+                it.copy(
+                    isUsbLoading = false,
+                    usbCurrentPath = entry.path,
+                    usbEntries = listRes.getOrDefault(emptyList()),
+                    usbStatusMessage = listRes.exceptionOrNull()?.message
+                )
+            }
+        }
+    }
+
+    fun navigateUsbUp() {
+        val parent = UsbOtgManager.parentUsbPath(_uiState.value.usbCurrentPath)
+        if (parent == null) {
+            _uiState.update { it.copy(activeUsbDrive = null, usbEntries = emptyList(), usbCurrentPath = "/") }
+            refreshUsbDrives()
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isUsbLoading = true, usbStatusMessage = null) }
+            val listRes = usbOtgManager.listDirectory(parent)
+            _uiState.update {
+                it.copy(
+                    isUsbLoading = false,
+                    usbCurrentPath = parent,
+                    usbEntries = listRes.getOrDefault(emptyList()),
+                    usbStatusMessage = listRes.exceptionOrNull()?.message
+                )
+            }
+        }
+    }
+
+    fun copyUsbEntryToDownloads(entry: UsbFileEntry) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isUsbLoading = true, usbStatusMessage = "Copying ${entry.name}...") }
+            val res = usbOtgManager.copyToDownloads(entry)
+            _uiState.update {
+                it.copy(
+                    isUsbLoading = false,
+                    usbStatusMessage = if (res.isSuccess) {
+                        "Copied to Downloads/${res.getOrNull()?.name}"
+                    } else {
+                        "Copy failed: ${res.exceptionOrNull()?.message}"
+                    }
+                )
+            }
+        }
+    }
+
+    fun deleteUsbEntry(entry: UsbFileEntry) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isUsbLoading = true) }
+            val res = usbOtgManager.deleteEntry(entry)
+            val listRes = usbOtgManager.listDirectory(_uiState.value.usbCurrentPath)
+            _uiState.update {
+                it.copy(
+                    isUsbLoading = false,
+                    usbEntries = listRes.getOrDefault(emptyList()),
+                    usbStatusMessage = if (res.isSuccess) "Deleted ${entry.name}" else "Delete failed: ${res.exceptionOrNull()?.message}"
+                )
+            }
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        usbOtgManager.closeActiveDrive()
     }
 
     fun toggleTheme() {

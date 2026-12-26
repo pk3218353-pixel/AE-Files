@@ -5,6 +5,8 @@ import com.aefiles.es.core.data.model.StorageItem
 import com.aefiles.es.core.data.model.StorageStats
 import com.aefiles.es.core.data.repository.BookmarkItem
 import com.aefiles.es.core.data.repository.TrashItem
+import com.aefiles.es.feature.localfiles.data.usb.UsbDriveInfo
+import com.aefiles.es.feature.localfiles.data.usb.UsbFileEntry
 import com.aefiles.es.feature.localfiles.presentation.components.FileSortOrder
 import com.aefiles.es.feature.localfiles.presentation.components.FileViewMode
 import com.aefiles.es.feature.localfiles.presentation.components.LocalFileCategoryFilter
@@ -51,7 +53,14 @@ data class LocalFilesUiState(
     val bookmarks: List<BookmarkItem> = emptyList(),
     val showBookmarksSheet: Boolean = false,
     val trashItems: List<TrashItem> = emptyList(),
-    val showTrashSheet: Boolean = false
+    val showTrashSheet: Boolean = false,
+    val showUsbSheet: Boolean = false,
+    val usbDrives: List<UsbDriveInfo> = emptyList(),
+    val activeUsbDrive: UsbDriveInfo? = null,
+    val usbCurrentPath: String = "/",
+    val usbEntries: List<UsbFileEntry> = emptyList(),
+    val isUsbLoading: Boolean = false,
+    val usbStatusMessage: String? = null
 ) {
     val isCurrentPathBookmarked: Boolean
         get() {
