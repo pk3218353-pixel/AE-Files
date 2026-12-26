@@ -30,11 +30,13 @@ import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.ColorLens
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderSpecial
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockReset
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.RestartAlt
@@ -83,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aefiles.es.app.presentation.security.SetPinDialog
 import com.aefiles.es.core.data.preferences.AppAccentColor
 import com.aefiles.es.core.data.preferences.AppThemeMode
 import com.aefiles.es.core.data.preferences.FileSizeStandard
@@ -221,6 +224,45 @@ fun SettingsScreen(
                 )
             }
 
+            // 4b. Section: Security & App Lock
+            item(key = "section_security") {
+                SectionTitle(title = "SECURITY & APP LOCK", icon = Icons.Outlined.Lock)
+            }
+
+            item(key = "card_app_lock") {
+                SettingSwitchRow(
+                    title = "App Lock (PIN)",
+                    subtitle = if (uiState.appLockConfig.isEnabled) "Protected on launch and resume" else "Require a PIN to open AeFiles",
+                    icon = Icons.Outlined.Lock,
+                    checked = uiState.appLockConfig.isEnabled,
+                    onCheckedChange = viewModel::onToggleAppLock,
+                    isDark = isDark
+                )
+            }
+
+            if (uiState.appLockConfig.isEnabled) {
+                item(key = "card_change_pin") {
+                    SettingClickableRow(
+                        title = "Change App Lock PIN",
+                        subtitle = "Update your 4–8 digit unlock PIN",
+                        icon = Icons.Outlined.Lock,
+                        onClick = viewModel::openSetPinDialog,
+                        isDark = isDark
+                    )
+                }
+
+                item(key = "card_biometric_lock") {
+                    SettingSwitchRow(
+                        title = "Unlock with Biometrics",
+                        subtitle = "Use fingerprint or device biometric prompt",
+                        icon = Icons.Outlined.Fingerprint,
+                        checked = uiState.appLockConfig.biometricEnabled,
+                        onCheckedChange = viewModel::setBiometricUnlockEnabled,
+                        isDark = isDark
+                    )
+                }
+            }
+
             // 5. Section: Storage & Maintenance
             item(key = "section_maintenance") {
                 SectionTitle(title = "CACHE & STORAGE MAINTENANCE", icon = Icons.Outlined.CleaningServices)
@@ -292,6 +334,14 @@ fun SettingsScreen(
         ResetDefaultsConfirmDialog(
             onConfirm = viewModel::resetPreferences,
             onDismiss = viewModel::closeResetDialog
+        )
+    }
+
+    if (uiState.showSetPinDialog) {
+        SetPinDialog(
+            title = if (uiState.appLockConfig.hasPin) "Change PIN" else "Set App Lock PIN",
+            onConfirm = viewModel::saveAppLockPin,
+            onDismiss = viewModel::closeSetPinDialog
         )
     }
 

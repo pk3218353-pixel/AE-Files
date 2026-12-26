@@ -7,6 +7,7 @@ import com.aefiles.es.core.data.preferences.AppAccentColor
 import com.aefiles.es.core.data.preferences.AppThemeMode
 import com.aefiles.es.core.data.preferences.FileSizeStandard
 import com.aefiles.es.core.data.preferences.UserPreferencesRepository
+import com.aefiles.es.core.data.security.AppLockRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +22,7 @@ import javax.inject.Inject
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val preferencesRepository: UserPreferencesRepository,
+    private val appLockRepository: AppLockRepository,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -31,6 +33,11 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             preferencesRepository.preferences.collect { prefs ->
                 _uiState.update { it.copy(preferences = prefs) }
+            }
+        }
+        viewModelScope.launch {
+            appLockRepository.config.collect { lockConfig ->
+                _uiState.update { it.copy(appLockConfig = lockConfig) }
             }
         }
         calculateCacheSize()
@@ -97,6 +104,42 @@ class SettingsViewModel @Inject constructor(
 
     fun openLicensesSheet() = _uiState.update { it.copy(showLicensesSheet = true) }
     fun closeLicensesSheet() = _uiState.update { it.copy(showLicensesSheet = false) }
+
+    fun onToggleAppLock(enable: Boolean) {
+        if (enable) {
+            if (_uiState.value.appLockConfig.hasPin) {
+                appLockRepository.setLockEnabled(true)
+                _uiState.update { it.copy(userMessage = "App Lock enabled") }
+            } else {
+                _uiState.update { it.copy(showSetPinDialog = true) }
+            }
+        } else {
+            appLockRepository.setLockEnabled(false)
+            _uiState.update { it.copy(userMessage = "App Lock disabled") }
+        }
+    }
+
+    fun openSetPinDialog() = _uiState.update { it.copy(showSetPinDialog = true) }
+    fun closeSetPinDialog() = _uiState.update { it.copy(showSetPinDialog = false) }
+
+    fun saveAppLockPin(pin: String) {
+        viewModelScope.launch(Dispatchers.Default) {
+            val saved = appLockRepository.setPin(pin, enableLock = true)
+            _uiState.update {
+                it.copy(
+                    showSetPinDialog = false,
+                    userMessage = if (saved) "App Lock PIN saved" else "Invalid PIN format"
+                )
+            }
+        }
+    }
+
+    fun setBiometricUnlockEnabled(enabled: Boolean) {
+        appLockRepository.setBiometricEnabled(enabled)
+        _uiState.update {
+            it.copy(userMessage = if (enabled) "Biometric unlock enabled" else "Biometric unlock disabled")
+        }
+    }
 
     fun resetPreferences() {
         preferencesRepository.resetToDefaults()

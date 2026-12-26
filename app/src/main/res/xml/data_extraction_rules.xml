@@ -4,10 +4,12 @@
         <exclude domain="database" path="aefiles_network_database.db" />
         <exclude domain="database" path="aefiles_network_database.db-wal" />
         <exclude domain="database" path="aefiles_network_database.db-shm" />
+        <exclude domain="sharedpref" path="aefiles_app_lock.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="database" path="aefiles_network_database.db" />
         <exclude domain="database" path="aefiles_network_database.db-wal" />
         <exclude domain="database" path="aefiles_network_database.db-shm" />
+        <exclude domain="sharedpref" path="aefiles_app_lock.xml" />
     </device-transfer>
 </data-extraction-rules>

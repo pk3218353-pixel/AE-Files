@@ -48,7 +48,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aefiles.es.app.presentation.MainScreen
+import com.aefiles.es.app.presentation.security.AppLockScreen
 import com.aefiles.es.core.data.preferences.UserPreferencesRepository
+import com.aefiles.es.core.data.security.AppLockRepository
 import com.aefiles.es.core.ui.theme.AeTheme
 import com.aefiles.es.feature.mediaviewer.data.util.FileOpenerHelper
 import com.aefiles.es.feature.mediaviewer.domain.model.MediaItem
@@ -61,8 +63,12 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var preferencesRepository: UserPreferencesRepository
 
+    @Inject
+    lateinit var appLockRepository: AppLockRepository
+
     private var incomingMediaItem by mutableStateOf<MediaItem?>(null)
     private var hasStoragePermission by mutableStateOf(true)
+    private var isAppUnlocked by mutableStateOf(false)
 
     private val manageStorageLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -82,24 +88,41 @@ class MainActivity : ComponentActivity() {
         handleIncomingIntent(intent)
         enableEdgeToEdge()
         checkStoragePermission()
+        isAppUnlocked = !appLockRepository.config.value.isEnabled
 
         setContent {
             val windowSizeClass = calculateWindowSizeClass(this)
             val preferences by preferencesRepository.preferences.collectAsStateWithLifecycle()
+            val lockConfig by appLockRepository.config.collectAsStateWithLifecycle()
 
             AeTheme(preferences = preferences) {
-                MainScreen(
-                    windowWidthSizeClass = windowSizeClass.widthSizeClass,
-                    initialMediaItem = incomingMediaItem,
-                    onClearInitialMedia = { incomingMediaItem = null }
-                )
-
-                if (!hasStoragePermission) {
-                    StoragePermissionDialog(
-                        onRequestPermission = { requestStoragePermission() }
+                if (lockConfig.isEnabled && !isAppUnlocked) {
+                    AppLockScreen(
+                        biometricEnabled = lockConfig.biometricEnabled,
+                        onVerifyPin = { pin -> appLockRepository.verifyPin(pin) },
+                        onUnlocked = { isAppUnlocked = true }
                     )
+                } else {
+                    MainScreen(
+                        windowWidthSizeClass = windowSizeClass.widthSizeClass,
+                        initialMediaItem = incomingMediaItem,
+                        onClearInitialMedia = { incomingMediaItem = null }
+                    )
+
+                    if (!hasStoragePermission) {
+                        StoragePermissionDialog(
+                            onRequestPermission = { requestStoragePermission() }
+                        )
+                    }
                 }
             }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations && appLockRepository.config.value.isEnabled) {
+            isAppUnlocked = false
         }
     }
 
