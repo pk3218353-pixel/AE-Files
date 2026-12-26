@@ -21,18 +21,24 @@ import com.aefiles.es.core.ui.theme.LocalAeGlassTokens
 @Composable
 fun AeGlassCard(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(20.dp),
-    elevation: Dp = 4.dp,
+    shape: Shape = RoundedCornerShape(22.dp),
+    elevation: Dp = 6.dp,
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     val glassTokens = LocalAeGlassTokens.current
+    val resolvedElevation = if (glassTokens.isDark) elevation else elevation * 0.55f
 
     Surface(
         modifier = modifier
-            .shadow(elevation = elevation, shape = shape, spotColor = glassTokens.glassHighlight)
+            .shadow(
+                elevation = resolvedElevation,
+                shape = shape,
+                ambientColor = glassTokens.glassHighlight,
+                spotColor = glassTokens.glassHighlight
+            )
             .clip(shape)
-            .border(1.dp, glassTokens.glassBorderBrush, shape)
+            .border(0.9.dp, glassTokens.glassBorderBrush, shape)
             .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
         shape = shape,
         color = Color.Transparent

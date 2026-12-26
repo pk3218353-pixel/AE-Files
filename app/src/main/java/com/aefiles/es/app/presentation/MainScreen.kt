@@ -204,34 +204,39 @@ fun MainScreen(
                 contentAlignment = Alignment.Center
             ) {
                 val navBarBg = if (isDark) {
-                    Color(0xFF0D1726).copy(alpha = 0.94f)
+                    Color(0xFF10192B).copy(alpha = 0.86f)
                 } else {
-                    Color(0xFFFFFFFF).copy(alpha = 0.96f)
+                    Color(0xFFFFFFFF).copy(alpha = 0.88f)
                 }
 
                 val navBarBorder = if (isDark) {
-                    Color(0xFF1E2D42).copy(alpha = 0.8f)
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(Color.White.copy(alpha = 0.16f), Color(0xFF283A58).copy(alpha = 0.45f))
+                    )
                 } else {
-                    Color(0xFFE2E8F0)
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(Color.White, Color(0xFFD2DFEE))
+                    )
                 }
 
                 val navBarShadowSpot = if (isDark) {
-                    Color(0xFF00E5FF).copy(alpha = 0.12f)
+                    Color(0xFF000000).copy(alpha = 0.45f)
                 } else {
-                    Color(0x1A000000)
+                    Color(0x1F0F172A)
                 }
 
                 Surface(
                     modifier = Modifier
-                        .widthIn(max = 520.dp)
+                        .widthIn(max = 460.dp)
                         .fillMaxWidth()
-                        .height(62.dp)
+                        .height(64.dp)
                         .shadow(
-                            elevation = if (isDark) 8.dp else 10.dp,
-                            shape = RoundedCornerShape(31.dp),
+                            elevation = if (isDark) 14.dp else 12.dp,
+                            shape = RoundedCornerShape(32.dp),
+                            ambientColor = navBarShadowSpot,
                             spotColor = navBarShadowSpot
                         ),
-                    shape = RoundedCornerShape(31.dp),
+                    shape = RoundedCornerShape(32.dp),
                     color = navBarBg,
                     border = androidx.compose.foundation.BorderStroke(1.dp, navBarBorder)
                 ) {

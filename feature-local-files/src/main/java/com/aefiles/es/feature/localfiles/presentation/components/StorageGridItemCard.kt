@@ -84,19 +84,19 @@ fun StorageGridItemCard(
     val (iconVector, iconTint, iconContainerBg) = getItemVisualTokens(item, isDark)
 
     val cardBg = if (isSelected) {
-        if (isDark) Color(0xFF0C4A6E).copy(alpha = 0.5f) else Color(0xFFE0F2FE).copy(alpha = 0.8f)
+        MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.22f else 0.10f)
     } else {
         if (glassTokens.isGlassEnabled) {
-            if (isDark) Color(0xFF0C1425).copy(alpha = 0.75f) else Color.White.copy(alpha = 0.90f)
+            if (isDark) Color(0xFF141E30).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.90f)
         } else {
-            if (isDark) Color(0xFF0C1425) else Color.White
+            if (isDark) Color(0xFF101829) else Color.White
         }
     }
 
     val cardBorder = if (isSelected) {
-        if (isDark) Color(0xFF0284C7) else Color(0xFF38BDF8)
+        MaterialTheme.colorScheme.primary
     } else {
-        if (isDark) Color(0xFF1E2F45).copy(alpha = 0.6f) else Color(0xFFE2E8F0)
+        if (isDark) Color.White.copy(alpha = 0.10f) else Color(0xFFDCE5F2)
     }
 
     val isArchiveFile = !item.isDirectory && item.extension.lowercase() in listOf(
@@ -113,24 +113,27 @@ fun StorageGridItemCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .border(1.dp, cardBorder, RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(20.dp))
+            .border(if (isSelected) 1.5.dp else 0.9.dp, cardBorder, RoundedCornerShape(20.dp))
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
             ),
-        shape = RoundedCornerShape(16.dp),
-        color = cardBg
+        shape = RoundedCornerShape(20.dp),
+        color = cardBg,
+        shadowElevation = if (isDark) 0.dp else 2.dp
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(6.dp)
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(105.dp)
-                    .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
-                    .background(if (item.isDirectory) iconContainerBg else if (isDark) Color(0xFF0F172A) else Color(0xFFF1F5F9)),
+                    .height(104.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (item.isDirectory) iconContainerBg else if (isDark) Color(0xFF0E1626) else Color(0xFFF1F5FB)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(

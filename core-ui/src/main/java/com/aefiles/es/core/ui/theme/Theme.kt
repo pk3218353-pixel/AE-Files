@@ -55,14 +55,17 @@ val LocalAeGlassTokens = staticCompositionLocalOf {
 fun getAccentPrimaryColor(accent: AppAccentColor, isDark: Boolean = true): Color {
     return if (!isDark) {
         when (accent) {
-            AppAccentColor.NEURAL_CYAN -> Color(0xFF0284C7)
+            AppAccentColor.NEURAL_CYAN -> Color(0xFF0A66D8)
             AppAccentColor.ELECTRIC_GREEN -> Color(0xFF059669)
-            AppAccentColor.AETHER_VIOLET -> Color(0xFF7C3AED)
+            AppAccentColor.AETHER_VIOLET -> Color(0xFF6D28D9)
             AppAccentColor.SUNSET_AMBER -> Color(0xFFD97706)
             AppAccentColor.CRIMSON_ROSE -> Color(0xFFE11D48)
         }
     } else {
-        Color(accent.hexCode)
+        when (accent) {
+            AppAccentColor.NEURAL_CYAN -> Color(0xFF4DA3FF)
+            else -> Color(accent.hexCode)
+        }
     }
 }
 
@@ -107,56 +110,56 @@ fun AeTheme(
             onSecondary = Color(0xFF042F2E),
             secondaryContainer = secondaryColor.copy(alpha = 0.2f),
             onSecondaryContainer = Color(0xFF99F6E4),
-            background = if (isAmoled) Color(0xFF000000) else Color(0xFF070D1A),
+            background = if (isAmoled) Color(0xFF000000) else Color(0xFF080D16),
             onBackground = Color(0xFFF1F5F9),
-            surface = if (isAmoled) Color(0xFF000000) else Color(0xFF0C1425),
+            surface = if (isAmoled) Color(0xFF000000) else Color(0xFF101829),
             onSurface = Color(0xFFF1F5F9),
-            surfaceVariant = if (isAmoled) Color(0xFF0A0F1D) else Color(0xFF131F37),
+            surfaceVariant = if (isAmoled) Color(0xFF0D121D) else Color(0xFF18243A),
             onSurfaceVariant = Color(0xFF94A3B8),
-            outline = if (isAmoled) Color(0xFF1E293B) else Color(0xFF1E2F45),
-            outlineVariant = primaryColor.copy(alpha = 0.3f)
+            outline = if (isAmoled) Color(0xFF1E293B) else Color(0xFF23334F),
+            outlineVariant = primaryColor.copy(alpha = 0.28f)
         )
     } else {
         lightColorScheme(
             primary = primaryColor,
             onPrimary = Color.White,
-            primaryContainer = primaryColor.copy(alpha = 0.12f),
+            primaryContainer = primaryColor.copy(alpha = 0.11f),
             onPrimaryContainer = primaryColor,
             secondary = secondaryColor,
             onSecondary = Color.White,
-            secondaryContainer = secondaryColor.copy(alpha = 0.12f),
+            secondaryContainer = secondaryColor.copy(alpha = 0.11f),
             onSecondaryContainer = secondaryColor,
-            background = Color(0xFFF4F7FB),
+            background = Color(0xFFF2F5FA),
             onBackground = Color(0xFF0F172A),
             surface = Color(0xFFFFFFFF),
             onSurface = Color(0xFF0F172A),
-            surfaceVariant = Color(0xFFEDF2F7),
-            onSurfaceVariant = Color(0xFF475569),
-            outline = Color(0xFFE2E8F0),
-            outlineVariant = primaryColor.copy(alpha = 0.25f)
+            surfaceVariant = Color(0xFFE8EEF6),
+            onSurfaceVariant = Color(0xFF52637A),
+            outline = Color(0xFFDCE5F2),
+            outlineVariant = primaryColor.copy(alpha = 0.22f)
         )
     }
 
     val glassTokens = if (isDark) {
         if (preferences.glassBlurEnabled) {
             AeGlassTokens(
-                glassBackground = if (isAmoled) Color(0xFF000000).copy(alpha = 0.85f) else Color(0xFF0C1425).copy(alpha = 0.78f),
+                glassBackground = if (isAmoled) Color(0xFF0A0E17).copy(alpha = 0.86f) else Color(0xFF131D31).copy(alpha = 0.78f),
                 glassBackgroundBrush = Brush.verticalGradient(
-                    if (isAmoled) listOf(Color(0xFF0A0F1D).copy(alpha = 0.9f), Color(0xFF000000).copy(alpha = 0.85f))
-                    else listOf(Color(0xFF131F37).copy(alpha = 0.82f), Color(0xFF0C1425).copy(alpha = 0.70f))
+                    if (isAmoled) listOf(Color(0xFF121826).copy(alpha = 0.88f), Color(0xFF05070B).copy(alpha = 0.84f))
+                    else listOf(Color(0xFF1B2942).copy(alpha = 0.76f), Color(0xFF0F1728).copy(alpha = 0.68f))
                 ),
                 glassBorderBrush = Brush.linearGradient(
-                    listOf(primaryColor.copy(alpha = 0.35f), Color(0xFF1E2F45).copy(alpha = 0.25f))
+                    listOf(Color.White.copy(alpha = 0.16f), Color(0xFF283A58).copy(alpha = 0.35f))
                 ),
-                glassBorder = Color(0xFF1E2F45).copy(alpha = 0.6f),
-                glassHighlight = primaryColor.copy(alpha = 0.2f),
-                blurRadius = 18.dp,
+                glassBorder = Color.White.copy(alpha = 0.10f),
+                glassHighlight = Color(0xFF000000).copy(alpha = 0.35f),
+                blurRadius = 22.dp,
                 isGlassEnabled = true,
                 isDark = true
             )
         } else {
-            val solidSurface = if (isAmoled) Color(0xFF000000) else Color(0xFF0C1425)
-            val solidBorder = Color(0xFF1E2F45)
+            val solidSurface = if (isAmoled) Color(0xFF090D16) else Color(0xFF101829)
+            val solidBorder = Color(0xFF23334F)
             AeGlassTokens(
                 glassBackground = solidSurface,
                 glassBackgroundBrush = Brush.verticalGradient(listOf(solidSurface, solidSurface)),
@@ -173,20 +176,20 @@ fun AeTheme(
             AeGlassTokens(
                 glassBackground = Color.White.copy(alpha = 0.90f),
                 glassBackgroundBrush = Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.96f), Color(0xFFF8FAFD).copy(alpha = 0.85f))
+                    listOf(Color.White.copy(alpha = 0.94f), Color(0xFFF6F9FE).copy(alpha = 0.82f))
                 ),
                 glassBorderBrush = Brush.linearGradient(
-                    listOf(Color.White, Color(0xFFCBD5E1).copy(alpha = 0.6f))
+                    listOf(Color.White, Color(0xFFD3DFEE).copy(alpha = 0.85f))
                 ),
-                glassBorder = Color(0xFFE2E8F0),
-                glassHighlight = Color(0x0A000000),
-                blurRadius = 18.dp,
+                glassBorder = Color(0xFFDCE5F2),
+                glassHighlight = Color(0x140F172A),
+                blurRadius = 22.dp,
                 isGlassEnabled = true,
                 isDark = false
             )
         } else {
             val solidSurface = Color(0xFFFFFFFF)
-            val solidBorder = Color(0xFFE2E8F0)
+            val solidBorder = Color(0xFFDCE5F2)
             AeGlassTokens(
                 glassBackground = solidSurface,
                 glassBackgroundBrush = Brush.verticalGradient(listOf(solidSurface, solidSurface)),

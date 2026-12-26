@@ -182,57 +182,46 @@ fun SortAndControlBar(
             }
         }
 
-        // View Switch Icons on Right
+        // Stitch-style Segmented View Mode Pill Control
+        val trackBg = if (isDark) Color(0xFF141E30) else Color(0xFFE5ECF5)
+        val activeSegBg = if (isDark) Color(0xFF23334F) else Color.White
+        val activeTint = MaterialTheme.colorScheme.primary
+        val inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+
         Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(trackBg)
+                .border(
+                    0.8.dp,
+                    if (isDark) Color.White.copy(alpha = 0.10f) else Color(0xFFD5E0EE),
+                    RoundedCornerShape(12.dp)
+                )
+                .padding(3.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            IconButton(
-                onClick = { onViewModeChange(FileViewMode.LIST) },
-                modifier = Modifier.size(28.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.TableRows,
-                    contentDescription = "List View",
-                    tint = if (viewMode == FileViewMode.LIST) {
-                        if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                    },
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-
-            IconButton(
-                onClick = { onViewModeChange(FileViewMode.GRID) },
-                modifier = Modifier.size(28.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.GridView,
-                    contentDescription = "Grid View",
-                    tint = if (viewMode == FileViewMode.GRID) {
-                        if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                    },
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-
-            IconButton(
-                onClick = { onViewModeChange(FileViewMode.COMPACT) },
-                modifier = Modifier.size(28.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.ViewAgenda,
-                    contentDescription = "Compact View",
-                    tint = if (viewMode == FileViewMode.COMPACT) {
-                        if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                    },
-                    modifier = Modifier.size(16.dp)
-                )
+            listOf(
+                Triple(FileViewMode.GRID, Icons.Outlined.GridView, "Grid View"),
+                Triple(FileViewMode.LIST, Icons.Outlined.TableRows, "List View"),
+                Triple(FileViewMode.COMPACT, Icons.Outlined.ViewAgenda, "Compact View")
+            ).forEach { (mode, icon, desc) ->
+                val active = viewMode == mode
+                Box(
+                    modifier = Modifier
+                        .size(width = 34.dp, height = 26.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(if (active) activeSegBg else Color.Transparent)
+                        .clickable { onViewModeChange(mode) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = desc,
+                        tint = if (active) activeTint else inactiveTint,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
         }
     }

@@ -72,9 +72,13 @@ fun FilePropertiesDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(26.dp),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp,
+            border = androidx.compose.foundation.BorderStroke(
+                0.9.dp,
+                LocalAeGlassTokens.current.glassBorderBrush
+            ),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -122,16 +126,34 @@ fun FilePropertiesDialog(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Properties list
-                PropertyRow(label = "Name", value = item.name, isBold = true)
-                PropertyRow(label = "Type", value = if (item.isDirectory) "Directory / Folder" else item.category.name)
-                PropertyRow(label = "Size", value = item.formattedSize, isMonospace = true)
-                PropertyRow(label = "Permissions", value = item.permissions, isMonospace = true)
-                if (item.hashBadge != null) {
-                    PropertyRow(label = "Checksum", value = item.hashBadge!!, isMonospace = true)
+                // Grouped Stitch-style File Inspector metadata box
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.45f else 0.55f),
+                    border = androidx.compose.foundation.BorderStroke(
+                        0.8.dp,
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        PropertyRow(label = "Name", value = item.name, isBold = true)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                        PropertyRow(label = "Type", value = if (item.isDirectory) "Directory / Folder" else item.category.name)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                        PropertyRow(label = "Size", value = item.formattedSize, isMonospace = true)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                        PropertyRow(label = "Permissions", value = item.permissions, isMonospace = true)
+                        if (item.hashBadge != null) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                            PropertyRow(label = "Checksum", value = item.hashBadge!!, isMonospace = true)
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                        PropertyRow(label = "Modified", value = dateStr, isMonospace = true)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                        PropertyRow(label = "Path", value = item.path, isMonospace = true)
+                    }
                 }
-                PropertyRow(label = "Modified", value = dateStr, isMonospace = true)
-                PropertyRow(label = "Path", value = item.path, isMonospace = true)
 
                 if (!item.isDirectory && !item.isSaf) {
                     Spacer(modifier = Modifier.height(10.dp))

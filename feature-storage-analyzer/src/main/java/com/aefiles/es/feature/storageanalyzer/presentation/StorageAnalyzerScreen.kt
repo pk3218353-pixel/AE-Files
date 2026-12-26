@@ -123,12 +123,22 @@ fun StorageAnalyzerScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = viewModel::startScan) {
-                        Icon(Icons.Outlined.Refresh, contentDescription = "Rescan")
+                    Button(
+                        onClick = viewModel::startScan,
+                        shape = RoundedCornerShape(50),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary
+                        ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(end = 10.dp)
+                    ) {
+                        Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Scan Now", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = if (isDark) Color(0xFF0A1118) else Color(0xFFF8FAFC)
+                    containerColor = MaterialTheme.colorScheme.background
                 )
             )
         },
@@ -836,11 +846,11 @@ private fun DuplicateFilesSummaryCard(
 
             Button(
                 onClick = onInspect,
-                shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF59E0B)),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                shape = RoundedCornerShape(50),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
             ) {
-                Text("Review", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                Text("Review & Clean", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
             }
         }
     }
