@@ -93,6 +93,7 @@ import java.util.Locale
 
 @Composable
 fun TvLocalFilesScreen(
+    onOpenFile: ((StorageItem) -> Unit)? = null,
     viewModel: LocalFilesViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -169,7 +170,13 @@ fun TvLocalFilesScreen(
                                 item = item,
                                 isFocused = focusedItem?.id == item.id,
                                 onFocus = { focusedItem = item },
-                                onClick = { if (item.isDirectory) viewModel.loadDirectory(item.path) else viewModel.showInspectDialog(item) },
+                                onClick = {
+                                    when {
+                                        item.isDirectory -> viewModel.loadDirectory(item.path)
+                                        onOpenFile != null -> onOpenFile(item)
+                                        else -> viewModel.showInspectDialog(item)
+                                    }
+                                },
                                 onLongClick = { viewModel.showInspectDialog(item) }
                             )
                         }
@@ -188,7 +195,13 @@ fun TvLocalFilesScreen(
         ) {
             TvFilePreviewInspector(
                 item = focusedItem ?: uiState.filteredItems.firstOrNull(),
-                onOpen = { item -> if (item.isDirectory) viewModel.loadDirectory(item.path) else viewModel.showInspectDialog(item) },
+                onOpen = { item ->
+                    when {
+                        item.isDirectory -> viewModel.loadDirectory(item.path)
+                        onOpenFile != null -> onOpenFile(item)
+                        else -> viewModel.showInspectDialog(item)
+                    }
+                },
                 onRename = { item -> viewModel.showRenameDialog(item) },
                 onDelete = { item -> viewModel.showDeleteDialog(listOf(item)) }
             )

@@ -90,7 +90,11 @@ android {
                 "/META-INF/Notice.txt",
                 "/META-INF/License.txt",
                 "/META-INF/notice.txt",
-                "/META-INF/license.txt"
+                "/META-INF/license.txt",
+                "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
+                "META-INF/io.netty.versions.properties",
+                "META-INF/BCKEY.DSA",
+                "META-INF/BCKEY.SF"
             )
         }
     }
@@ -110,6 +114,9 @@ dependencies {
     implementation(project(":core-ui"))
     implementation(project(":core-data"))
     implementation(project(":feature-local-files"))
+    implementation(project(":feature-media-viewer"))
+    implementation(project(":feature-network-client"))
+    implementation(project(":feature-network-server"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
