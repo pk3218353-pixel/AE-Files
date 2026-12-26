@@ -57,6 +57,7 @@ import com.aefiles.es.app.presentation.settings.SettingsScreen
 import com.aefiles.es.app.ui.placeholder.CloudPlaceholderScreen
 import com.aefiles.es.core.data.model.FileCategory
 import com.aefiles.es.core.data.model.StorageItem
+import com.aefiles.es.core.ui.adaptive.AdaptiveTwoPaneLayout
 import com.aefiles.es.core.ui.theme.LocalAeGlassTokens
 import com.aefiles.es.feature.appmanager.presentation.AppManagerScreen
 import com.aefiles.es.feature.archive.presentation.ArchiveBrowserScreen
@@ -136,42 +137,57 @@ fun MainScreen(
         // Main Tab Content
         Box(modifier = Modifier.fillMaxSize()) {
             when (currentTab) {
-                MainTab.FILES -> LocalFilesScreen(
-                    onOpenFile = { storageItem ->
-                        val mediaType = when {
-                            storageItem.category == FileCategory.IMAGE -> MediaType.IMAGE
-                            storageItem.category == FileCategory.VIDEO -> MediaType.VIDEO
-                            storageItem.category == FileCategory.AUDIO -> MediaType.AUDIO
-                            storageItem.category == FileCategory.CODE -> MediaType.TEXT
-                            TextFileHelper.isTextFile(storageItem.name) -> MediaType.TEXT
-                            else -> when (storageItem.extension.lowercase()) {
-                                "jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "svg" -> MediaType.IMAGE
-                                "mp4", "mkv", "avi", "mov", "webm", "flv", "3gp", "ts" -> MediaType.VIDEO
-                                "mp3", "wav", "flac", "aac", "ogg", "m4a", "wma" -> MediaType.AUDIO
-                                else -> null
-                            }
-                        }
+                MainTab.FILES -> AdaptiveTwoPaneLayout(
+                    widthSizeClass = windowWidthSizeClass,
+                    primaryPane = { paneModifier ->
+                        LocalFilesScreen(
+                            onOpenFile = { storageItem ->
+                                val mediaType = when {
+                                    storageItem.category == FileCategory.IMAGE -> MediaType.IMAGE
+                                    storageItem.category == FileCategory.VIDEO -> MediaType.VIDEO
+                                    storageItem.category == FileCategory.AUDIO -> MediaType.AUDIO
+                                    storageItem.category == FileCategory.CODE -> MediaType.TEXT
+                                    TextFileHelper.isTextFile(storageItem.name) -> MediaType.TEXT
+                                    else -> when (storageItem.extension.lowercase()) {
+                                        "jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "svg" -> MediaType.IMAGE
+                                        "mp4", "mkv", "avi", "mov", "webm", "flv", "3gp", "ts" -> MediaType.VIDEO
+                                        "mp3", "wav", "flac", "aac", "ogg", "m4a", "wma" -> MediaType.AUDIO
+                                        else -> null
+                                    }
+                                }
 
-                        if (mediaType != null) {
-                            val uri = storageItem.uriString?.let { Uri.parse(it) }
-                                ?: Uri.fromFile(File(storageItem.path))
-                            activeViewerMedia = MediaItem(
-                                uri = uri,
-                                name = storageItem.name,
-                                path = storageItem.path,
-                                mediaType = mediaType,
-                                mimeType = storageItem.mimeType ?: "application/octet-stream",
-                                size = storageItem.size,
-                                lastModified = storageItem.lastModified
+                                if (mediaType != null) {
+                                    val uri = storageItem.uriString?.let { Uri.parse(it) }
+                                        ?: Uri.fromFile(File(storageItem.path))
+                                    activeViewerMedia = MediaItem(
+                                        uri = uri,
+                                        name = storageItem.name,
+                                        path = storageItem.path,
+                                        mediaType = mediaType,
+                                        mimeType = storageItem.mimeType ?: "application/octet-stream",
+                                        size = storageItem.size,
+                                        lastModified = storageItem.lastModified
+                                    )
+                                } else {
+                                    openExternalFile(context, storageItem)
+                                }
+                            },
+                            onOpenArchive = { archiveFile -> activeArchiveFile = archiveFile },
+                            onStorageAnalyzerClick = { showStorageAnalyzer = true },
+                            onAppManagerClick = { showAppManager = true },
+                            onDoubleBackExit = handleDoubleBackExit,
+                            modifier = paneModifier
+                        )
+                    },
+                    secondaryPane = { paneModifier ->
+                        Box(modifier = paneModifier) {
+                            NetworkScreen(
+                                onDoubleBackExit = handleDoubleBackExit
                             )
-                        } else {
-                            openExternalFile(context, storageItem)
                         }
                     },
-                    onOpenArchive = { archiveFile -> activeArchiveFile = archiveFile },
-                    onStorageAnalyzerClick = { showStorageAnalyzer = true },
-                    onAppManagerClick = { showAppManager = true },
-                    onDoubleBackExit = handleDoubleBackExit
+                    primaryPaneWeight = 1.0f,
+                    secondaryPaneWeight = 1.0f
                 )
                 MainTab.NETWORK -> NetworkScreen(
                     onDoubleBackExit = handleDoubleBackExit

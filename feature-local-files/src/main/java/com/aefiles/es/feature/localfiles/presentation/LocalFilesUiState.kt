@@ -10,6 +10,15 @@ import com.aefiles.es.feature.localfiles.data.usb.UsbFileEntry
 import com.aefiles.es.feature.localfiles.presentation.components.FileSortOrder
 import com.aefiles.es.feature.localfiles.presentation.components.FileViewMode
 import com.aefiles.es.feature.localfiles.presentation.components.LocalFileCategoryFilter
+import java.util.UUID
+
+data class FolderTab(
+    val id: String = UUID.randomUUID().toString(),
+    val path: String
+) {
+    val label: String
+        get() = path.trimEnd('/').substringAfterLast('/').ifBlank { "Storage" }
+}
 
 data class ClipboardState(
     val items: List<StorageItem>,
@@ -60,7 +69,9 @@ data class LocalFilesUiState(
     val usbCurrentPath: String = "/",
     val usbEntries: List<UsbFileEntry> = emptyList(),
     val isUsbLoading: Boolean = false,
-    val usbStatusMessage: String? = null
+    val usbStatusMessage: String? = null,
+    val tabs: List<FolderTab> = listOf(FolderTab(id = "default", path = "/storage/emulated/0")),
+    val activeTabId: String = "default"
 ) {
     val isCurrentPathBookmarked: Boolean
         get() {

@@ -291,6 +291,50 @@ class LocalFilesViewModel @Inject constructor(
         usbOtgManager.closeActiveDrive()
     }
 
+    fun addTab(path: String = _uiState.value.currentPath.ifBlank { "/storage/emulated/0" }) {
+        val newTab = FolderTab(path = path)
+        _uiState.update { state ->
+            state.copy(tabs = state.tabs + newTab, activeTabId = newTab.id)
+        }
+        loadDirectory(path)
+    }
+
+    fun switchTab(tabId: String) {
+        val target = _uiState.value.tabs.firstOrNull { it.id == tabId } ?: return
+        if (target.id == _uiState.value.activeTabId) return
+        _uiState.update { it.copy(activeTabId = target.id) }
+        loadDirectory(target.path)
+    }
+
+    fun closeTab(tabId: String) {
+        val current = _uiState.value
+        val (remaining, nextActive) = closeTabState(current.tabs, current.activeTabId, tabId)
+        if (remaining === current.tabs) return
+        _uiState.update { it.copy(tabs = remaining, activeTabId = nextActive.id) }
+        if (current.activeTabId == tabId) {
+            loadDirectory(nextActive.path)
+        }
+    }
+
+    companion object {
+        internal fun closeTabState(
+            tabs: List<FolderTab>,
+            activeTabId: String,
+            closingTabId: String
+        ): Pair<List<FolderTab>, FolderTab> {
+            if (tabs.size <= 1) return tabs to tabs.first()
+            val idx = tabs.indexOfFirst { it.id == closingTabId }
+            if (idx == -1) return tabs to (tabs.firstOrNull { it.id == activeTabId } ?: tabs.first())
+            val remaining = tabs.filterNot { it.id == closingTabId }
+            val nextActive = if (closingTabId == activeTabId) {
+                remaining[idx.coerceAtMost(remaining.lastIndex)]
+            } else {
+                remaining.firstOrNull { it.id == activeTabId } ?: remaining.first()
+            }
+            return remaining to nextActive
+        }
+    }
+
     fun toggleTheme() {
         val current = preferencesRepository.preferences.value.themeMode
         val next = if (current == AppThemeMode.DARK) AppThemeMode.LIGHT else AppThemeMode.DARK
@@ -308,10 +352,14 @@ class LocalFilesViewModel @Inject constructor(
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             when (val res = getLocalFilesUseCase(path)) {
                 is Resource.Success -> {
-                    _uiState.update {
-                        it.copy(
+                    _uiState.update { state ->
+                        val updatedTabs = state.tabs.map { tab ->
+                            if (tab.id == state.activeTabId) tab.copy(path = path) else tab
+                        }
+                        state.copy(
                             isLoading = false,
                             currentPath = path,
+                            tabs = updatedTabs,
                             items = res.data ?: emptyList(),
                             errorMessage = null
                         )
