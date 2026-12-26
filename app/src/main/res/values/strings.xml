@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Ae File Explorer</string>
+    <string name="app_name_short">AeFiles</string>
+    <string name="nav_local_files">Files</string>
+    <string name="nav_network">Network</string>
+    <string name="nav_cloud">Cloud</string>
+    <string name="nav_settings">Settings</string>
+</resources>

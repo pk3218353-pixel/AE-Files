@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    
+    <!-- Outer Glow Wave (Aether Path / Neural Flow) -->
+    <path
+        android:pathData="M24,72 C32,60 42,48 54,46 C66,44 76,34 84,26"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="24"
+                android:startY="72"
+                android:endX="84"
+                android:endY="26"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#0000E5FF"/>
+                <item android:offset="0.5" android:color="#B300FFA3"/>
+                <item android:offset="1.0" android:color="#0038BDF8"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 'A' Left Diagonal Stem & Serifs (Silver / Ice White) -->
+    <path
+        android:pathData="M25,78 L33,78 L47,33 L40,33 Z M23,78 L36,78 L36,75 L23,75 Z"
+        android:strokeWidth="0.5"
+        android:strokeColor="#33FFFFFF">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="23"
+                android:startY="78"
+                android:endX="47"
+                android:endY="33"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FFE2E8F0"/>
+                <item android:offset="0.6" android:color="#FFF8FAFC"/>
+                <item android:offset="1.0" android:color="#FF94A3B8"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 'A' Inner Crossbar (Cyber Cyan) -->
+    <path
+        android:pathData="M34,60 L57,60 L57,56 L35.5,56 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="34"
+                android:startY="58"
+                android:endX="57"
+                android:endY="58"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF38BDF8"/>
+                <item android:offset="1.0" android:color="#FF00E5FF"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 'E' Shared Central Stem (Electric Cyan to Neon Green Gradient) -->
+    <path
+        android:pathData="M49,33 L57,33 L57,78 L49,78 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="53"
+                android:startY="33"
+                android:endX="53"
+                android:endY="78"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF00E5FF"/>
+                <item android:offset="0.55" android:color="#FF00F0B5"/>
+                <item android:offset="1.0" android:color="#FF00FFA3"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 'E' Top Bar -->
+    <path
+        android:pathData="M57,33 L83,33 L83,39 L78,39 L78,37 L57,37 Z M80,33 L83,33 L83,45 L80,45 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="57"
+                android:startY="36"
+                android:endX="83"
+                android:endY="36"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF00E5FF"/>
+                <item android:offset="1.0" android:color="#FF00F5C4"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 'E' Middle Bar (Neural Extension) -->
+    <path
+        android:pathData="M57,54 L76,54 L76,59 L73,59 L73,58 L57,58 Z M74,54 L76,54 L76,64 L74,64 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="57"
+                android:startY="57"
+                android:endX="76"
+                android:endY="57"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF00F0B5"/>
+                <item android:offset="1.0" android:color="#FF00FFA3"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 'E' Bottom Bar & Sweep Serif -->
+    <path
+        android:pathData="M57,74 L84,74 L84,78 L53,78 Z M81,67 L84,67 L84,78 L81,78 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="57"
+                android:startY="76"
+                android:endX="84"
+                android:endY="76"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF00FFA3"/>
+                <item android:offset="1.0" android:color="#FF38BDF8"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Light Accent Particle / Quantum Dot -->
+    <path
+        android:pathData="M84,26m-2,0a2,2 0,1 1,4 0a2,2 0,1 1,-4 0"
+        android:fillColor="#FF38BDF8"/>
+    <path
+        android:pathData="M39,31m-1.5,0a1.5,1.5 0,1 1,3 0a1.5,1.5 0,1 1,-3 0"
+        android:fillColor="#FF00FFA3"/>
+</vector>

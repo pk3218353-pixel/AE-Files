@@ -1,0 +1,336 @@
+package com.aefiles.es.feature.localfiles.presentation
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.aefiles.es.core.data.model.FileOperationProgress
+import com.aefiles.es.core.data.model.Resource
+import com.aefiles.es.core.data.model.StorageItem
+import com.aefiles.es.core.data.preferences.AppThemeMode
+import com.aefiles.es.core.data.preferences.UserPreferencesRepository
+import com.aefiles.es.feature.localfiles.domain.CopyFilesUseCase
+import com.aefiles.es.feature.localfiles.domain.CreateFolderUseCase
+import com.aefiles.es.feature.localfiles.domain.DeleteFilesUseCase
+import com.aefiles.es.feature.localfiles.domain.GetLocalFilesUseCase
+import com.aefiles.es.feature.localfiles.domain.GetStorageStatsUseCase
+import com.aefiles.es.feature.localfiles.domain.MoveFilesUseCase
+import com.aefiles.es.feature.localfiles.domain.RenameFileUseCase
+import com.aefiles.es.feature.localfiles.domain.SearchFilesUseCase
+import com.aefiles.es.feature.localfiles.presentation.components.FileSortOrder
+import com.aefiles.es.feature.localfiles.presentation.components.FileViewMode
+import com.aefiles.es.feature.localfiles.presentation.components.LocalFileCategoryFilter
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class LocalFilesViewModel @Inject constructor(
+    private val getLocalFilesUseCase: GetLocalFilesUseCase,
+    private val createFolderUseCase: CreateFolderUseCase,
+    private val renameFileUseCase: RenameFileUseCase,
+    private val deleteFilesUseCase: DeleteFilesUseCase,
+    private val copyFilesUseCase: CopyFilesUseCase,
+    private val moveFilesUseCase: MoveFilesUseCase,
+    private val searchFilesUseCase: SearchFilesUseCase,
+    private val getStorageStatsUseCase: GetStorageStatsUseCase,
+    private val preferencesRepository: UserPreferencesRepository
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(LocalFilesUiState())
+    val uiState: StateFlow<LocalFilesUiState> = _uiState.asStateFlow()
+
+    private var operationJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            preferencesRepository.preferences.collect { prefs ->
+                val viewMode = try { FileViewMode.valueOf(prefs.defaultViewMode) } catch (e: Exception) { FileViewMode.LIST }
+                val sortOrder = try { FileSortOrder.valueOf(prefs.defaultSortOrder) } catch (e: Exception) { FileSortOrder.DATE_DESC }
+                _uiState.update {
+                    it.copy(
+                        viewMode = viewMode,
+                        sortOrder = sortOrder,
+                        showHiddenFiles = prefs.showHiddenFiles
+                    )
+                }
+            }
+        }
+        loadDirectory("/storage/emulated/0")
+        loadStats()
+    }
+
+    fun toggleTheme() {
+        val current = preferencesRepository.preferences.value.themeMode
+        val next = if (current == AppThemeMode.DARK) AppThemeMode.LIGHT else AppThemeMode.DARK
+        preferencesRepository.setThemeMode(next)
+    }
+
+    fun toggleShowHiddenFiles() {
+        val next = !_uiState.value.showHiddenFiles
+        _uiState.update { it.copy(showHiddenFiles = next) }
+        preferencesRepository.setShowHiddenFiles(next)
+    }
+
+    fun loadDirectory(path: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            when (val res = getLocalFilesUseCase(path)) {
+                is Resource.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            currentPath = path,
+                            items = res.data ?: emptyList(),
+                            errorMessage = null
+                        )
+                    }
+                }
+                is Resource.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = res.message ?: ("Failed to load directory: " + path)
+                        )
+                    }
+                }
+                is Resource.Loading -> {
+                    _uiState.update { it.copy(isLoading = true) }
+                }
+            }
+        }
+    }
+
+    fun refresh() {
+        loadDirectory(_uiState.value.currentPath)
+        loadStats()
+    }
+
+    fun navigateUp() {
+        val current = _uiState.value.currentPath
+        val parent = java.io.File(current).parentFile
+        if (parent != null && parent.exists() && parent.canRead()) {
+            loadDirectory(parent.absolutePath)
+        }
+    }
+
+    private fun loadStats() {
+        viewModelScope.launch {
+            try {
+                val stats = getStorageStatsUseCase()
+                _uiState.update { it.copy(storageStats = stats) }
+            } catch (e: Exception) {
+                // Ignore
+            }
+        }
+    }
+
+    fun setFilter(filter: LocalFileCategoryFilter) {
+        _uiState.update { it.copy(selectedFilter = filter) }
+    }
+
+    fun setSortOrder(sortOrder: FileSortOrder) {
+        _uiState.update { it.copy(sortOrder = sortOrder) }
+        preferencesRepository.setDefaultSortOrder(sortOrder.name)
+    }
+
+    fun setViewMode(viewMode: FileViewMode) {
+        _uiState.update { it.copy(viewMode = viewMode) }
+        preferencesRepository.setDefaultViewMode(viewMode.name)
+    }
+
+    fun setSearchQuery(query: String) {
+        _uiState.update { it.copy(searchQuery = query) }
+    }
+
+    fun setSearchActive(active: Boolean) {
+        _uiState.update {
+            it.copy(
+                isSearchActive = active,
+                searchQuery = if (!active) "" else it.searchQuery,
+                isDeepSearchActive = if (!active) false else it.isDeepSearchActive,
+                deepSearchResults = if (!active) null else it.deepSearchResults
+            )
+        }
+    }
+
+    fun toggleItemSelection(item: StorageItem) {
+        _uiState.update { current ->
+            val updated = if (item.id in current.selectedItemIds) {
+                current.selectedItemIds - item.id
+            } else {
+                current.selectedItemIds + item.id
+            }
+            current.copy(
+                selectedItemIds = updated,
+                isMultiSelectMode = updated.isNotEmpty()
+            )
+        }
+    }
+
+    fun selectAll() {
+        _uiState.update { current ->
+            val allIds = current.filteredItems.map { it.id }.toSet()
+            current.copy(selectedItemIds = allIds, isMultiSelectMode = true)
+        }
+    }
+
+    fun clearSelection() {
+        _uiState.update { it.copy(selectedItemIds = emptySet(), isMultiSelectMode = false) }
+    }
+
+    fun toggleMultiSelectMode() {
+        _uiState.update {
+            val newMode = !it.isMultiSelectMode
+            it.copy(
+                isMultiSelectMode = newMode,
+                selectedItemIds = if (!newMode) emptySet() else it.selectedItemIds
+            )
+        }
+    }
+
+    fun openPreview(item: StorageItem) {
+        _uiState.update { it.copy(selectedForPreview = item) }
+    }
+
+    fun closePreview() {
+        _uiState.update { it.copy(selectedForPreview = null) }
+    }
+
+    fun showCreateFolderDialog() {
+        _uiState.update { it.copy(dialogState = DialogState.CreateFolder) }
+    }
+
+    fun showRenameDialog(item: StorageItem) {
+        _uiState.update { it.copy(dialogState = DialogState.Rename(item)) }
+    }
+
+    fun showDeleteDialog(items: List<StorageItem>) {
+        _uiState.update { it.copy(dialogState = DialogState.DeleteConfirm(items)) }
+    }
+
+    fun showInspectDialog(item: StorageItem) {
+        _uiState.update { it.copy(dialogState = DialogState.Inspect(item)) }
+    }
+
+    fun dismissDialog() {
+        _uiState.update { it.copy(dialogState = null) }
+    }
+
+    fun createFolder(name: String) {
+        viewModelScope.launch {
+            val current = _uiState.value.currentPath
+            dismissDialog()
+            when (val res = createFolderUseCase(current, name)) {
+                is Resource.Success -> {
+                    _uiState.update { it.copy(userMessage = "Created folder '$name'") }
+                    loadDirectory(current)
+                }
+                is Resource.Error -> {
+                    _uiState.update { it.copy(userMessage = "Error: " + (res.message ?: "")) }
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    fun renameItem(item: StorageItem, newName: String) {
+        viewModelScope.launch {
+            val current = _uiState.value.currentPath
+            dismissDialog()
+            when (val res = renameFileUseCase(item, newName)) {
+                is Resource.Success -> {
+                    _uiState.update { it.copy(userMessage = "Renamed to '$newName'") }
+                    loadDirectory(current)
+                }
+                is Resource.Error -> {
+                    _uiState.update { it.copy(userMessage = "Error: " + (res.message ?: "")) }
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    fun deleteConfirmed(items: List<StorageItem>) {
+        dismissDialog()
+        operationJob?.cancel()
+        operationJob = viewModelScope.launch {
+            deleteFilesUseCase(items).collect { progress ->
+                _uiState.update { it.copy(operationProgress = progress) }
+                if (progress is FileOperationProgress.Completed) {
+                    _uiState.update {
+                        it.copy(
+                            selectedItemIds = emptySet(),
+                            isMultiSelectMode = false,
+                            userMessage = progress.message
+                        )
+                    }
+                    loadDirectory(_uiState.value.currentPath)
+                } else if (progress is FileOperationProgress.Failed) {
+                    _uiState.update {
+                        it.copy(userMessage = "Delete failed: " + progress.message)
+                    }
+                }
+            }
+        }
+    }
+
+    fun copySelected(items: List<StorageItem>) {
+        _uiState.update {
+            it.copy(
+                clipboard = ClipboardState(items = items, isCut = false),
+                userMessage = "Copied " + items.size + " item(s) to clipboard",
+                selectedItemIds = emptySet(),
+                isMultiSelectMode = false
+            )
+        }
+    }
+
+    fun cutSelected(items: List<StorageItem>) {
+        _uiState.update {
+            it.copy(
+                clipboard = ClipboardState(items = items, isCut = true),
+                userMessage = "Cut " + items.size + " item(s) to clipboard",
+                selectedItemIds = emptySet(),
+                isMultiSelectMode = false
+            )
+        }
+    }
+
+    fun pasteClipboard() {
+        val cb = _uiState.value.clipboard ?: return
+        val dest = _uiState.value.currentPath
+        operationJob?.cancel()
+        operationJob = viewModelScope.launch {
+            val flow = if (cb.isCut) moveFilesUseCase(cb.items, dest) else copyFilesUseCase(cb.items, dest)
+            flow.collect { progress ->
+                _uiState.update { it.copy(operationProgress = progress) }
+                if (progress is FileOperationProgress.Completed) {
+                    _uiState.update {
+                        it.copy(
+                            clipboard = if (cb.isCut) null else cb,
+                            userMessage = progress.message
+                        )
+                    }
+                    loadDirectory(dest)
+                }
+            }
+        }
+    }
+
+    fun clearClipboard() {
+        _uiState.update { it.copy(clipboard = null) }
+    }
+
+    fun clearUserMessage() {
+        _uiState.update { it.copy(userMessage = null) }
+    }
+
+    fun cancelOperation() {
+        operationJob?.cancel()
+        _uiState.update { it.copy(operationProgress = FileOperationProgress.Idle) }
+    }
+}

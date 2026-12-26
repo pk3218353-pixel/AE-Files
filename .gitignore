@@ -1,0 +1,23 @@
+# Gradle & build outputs
+.gradle/
+build/
+*/build/
+*.iml
+.idea/
+.kotlin/
+local.properties
+
+# Keystores & signing secrets
+*.jks
+*.keystore
+keystore.properties
+
+# Prebuilt binaries & outputs
+release_apks/
+*.apk
+*.aab
+*.ap_
+
+# OS files
+.DS_Store
+Thumbs.db

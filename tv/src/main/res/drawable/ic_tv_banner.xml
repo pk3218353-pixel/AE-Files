@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path android:pathData="M0,0h320v180h-320z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="0"
+                android:startY="0"
+                android:endX="320"
+                android:endY="180"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF080E1E"/>
+                <item android:offset="0.5" android:color="#FF0C1B33"/>
+                <item android:offset="1.0" android:color="#FF040810"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Background Glow -->
+    <path
+        android:pathData="M90,90m-60,0a60,60 0,1 1,120 0a60,60 0,1 1,-120 0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="90"
+                android:centerY="90"
+                android:gradientRadius="60"
+                android:type="radial">
+                <item android:offset="0.0" android:color="#4000E5FF"/>
+                <item android:offset="1.0" android:color="#00000000"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Æ Ligature Emblem on Left -->
+    <group android:translateX="36" android:translateY="36">
+        <path
+            android:pathData="M25,78 L33,78 L47,33 L40,33 Z"
+            android:fillColor="#FFF8FAFC"/>
+        <path
+            android:pathData="M34,60 L57,60 L57,56 L35.5,56 Z"
+            android:fillColor="#FF00E5FF"/>
+        <path
+            android:pathData="M49,33 L57,33 L57,78 L49,78 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:startX="53"
+                    android:startY="33"
+                    android:endX="53"
+                    android:endY="78"
+                    android:type="linear">
+                    <item android:offset="0.0" android:color="#FF00E5FF"/>
+                    <item android:offset="1.0" android:color="#FF00FFA3"/>
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path
+            android:pathData="M57,33 L83,33 L83,39 L57,39 Z"
+            android:fillColor="#FF00E5FF"/>
+        <path
+            android:pathData="M57,54 L76,54 L76,59 L57,59 Z"
+            android:fillColor="#FF00FFA3"/>
+        <path
+            android:pathData="M57,74 L84,74 L84,78 L53,78 Z"
+            android:fillColor="#FF00FFA3"/>
+    </group>
+</vector>
