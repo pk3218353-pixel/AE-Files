@@ -15,6 +15,7 @@ An open-source, modular Android file manager, storage analyzer, archive browser,
 - **Storage Analyzer (`:feature-storage-analyzer`)** — **Interactive Canvas storage treemap**, category breakdown, **3-stage duplicate file finder** (size → 64 KB head/tail hash → full SHA-256), largest files list, and empty-folder cleanup.
 - **App Manager (`:feature-app-manager`)** — List installed user/system apps, inspect metadata, launch, uninstall, share, and single/batch export APKs.
 - **Security & App Lock (`:core-data`, `:app`)** — Salted **PBKDF2-HMAC-SHA256** (120k iterations) PIN lock with optional **BiometricPrompt** unlock on API 28+, plus Shizuku / Root status detection for Android 13+ restricted paths.
+- **App Shell & Settings (`:app`, `:core-ui`)** — **3-tab layout** (`Files`, `Network`, `Settings`), **Stitch-inspired frosted-glass design system** (specular glass borders, cool-mist light `#F2F5FA` & slate-navy dark `#080D16` / AMOLED themes, royal azure accent, dynamic status/navigation bar icon contrast via `WindowInsetsControllerCompat`), segmented `[Grid | List | Compact]` controls, grouped File Inspector card, hidden file toggle, and cache cleaner.
 - **Android TV Companion (`:tv`)** — D-pad-friendly 10-foot experience with Local Files, **Network Client (SMB/FTP/WebDAV/SFTP)**, and **built-in Media & Text Viewer**.
 
 ---
@@ -96,6 +97,7 @@ Copy `keystore.properties.example` to `keystore.properties` (gitignored) and fil
 - [x] **#8** Interactive Canvas Storage Treemap Visualization
 - [x] **#9** Android TV Parity (Local Files + Network Client + Media & Text Viewer)
 - [x] **#10** Optional Shizuku / Root Detection & Safe Read-Only Helper
+- [x] **UI Polish** Stitch-inspired frosted-glass redesign (Light/Dark/AMOLED), segmented view switcher, grouped File Inspector, and light-mode status/nav bar icon contrast fix
 
 ### Remaining Open-Source Follow-Ups
 - [ ] Optional full **Shizuku binder IPC** integration (for non-root `Android/data` and `Android/obb` writes if desired).
