@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CloudQueue
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Settings
@@ -54,7 +53,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import com.aefiles.es.app.presentation.settings.SettingsScreen
-import com.aefiles.es.app.ui.placeholder.CloudPlaceholderScreen
 import com.aefiles.es.core.data.model.FileCategory
 import com.aefiles.es.core.data.model.StorageItem
 import com.aefiles.es.core.ui.adaptive.AdaptiveTwoPaneLayout
@@ -73,7 +71,6 @@ import java.io.File
 enum class MainTab(val label: String, val icon: ImageVector) {
     FILES("Files", Icons.Outlined.Folder),
     NETWORK("Network", Icons.Outlined.Language),
-    CLOUD("Cloud", Icons.Outlined.CloudQueue),
     SETTINGS("Settings", Icons.Outlined.Settings)
 }
 
@@ -192,7 +189,6 @@ fun MainScreen(
                 MainTab.NETWORK -> NetworkScreen(
                     onDoubleBackExit = handleDoubleBackExit
                 )
-                MainTab.CLOUD -> CloudPlaceholderScreen()
                 MainTab.SETTINGS -> SettingsScreen()
             }
         }

@@ -97,9 +97,13 @@ Copy `keystore.properties.example` to `keystore.properties` (gitignored) and fil
 - [x] **#9** Android TV Parity (Local Files + Network Client + Media & Text Viewer)
 - [x] **#10** Optional Shizuku / Root Detection & Safe Read-Only Helper
 
-### Remaining / Deferred (Proprietary & Closed-Service Integrations — Last)
-- [ ] Google Drive, Microsoft OneDrive, Dropbox, and other closed-ecosystem cloud connectors (currently placeholder `Cloud` tab).
-- [ ] Optional full Shizuku binder IPC integration (for non-root `Android/data` writes if desired).
+### Branch Policy (Open Source Only on `main`)
+The `main` branch intentionally contains **only open-source, self-hosted / local-first features** (no proprietary cloud SDKs or closed-service placeholders).
+
+Closed-service / proprietary cloud integrations (Google Drive, Microsoft OneDrive, Dropbox) are isolated on a separate branch: **`feat/closed-cloud-integrations`** (with its own disclaimer document).
+
+### Remaining Open-Source Follow-Ups
+- [ ] Optional full **Shizuku binder IPC** integration (for non-root `Android/data` and `Android/obb` writes if desired).
 - [ ] Release R8/ProGuard keep rules verification for SMBJ / Sardine / MINA / Zip4j / SSHJ.
 
 ---
