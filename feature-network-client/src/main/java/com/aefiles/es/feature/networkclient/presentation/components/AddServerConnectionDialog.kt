@@ -69,6 +69,7 @@ fun AddServerConnectionDialog(
                 NetworkProtocol.SMB -> "445"
                 NetworkProtocol.FTP -> "21"
                 NetworkProtocol.WEBDAV -> "80"
+                NetworkProtocol.SFTP -> "22"
             }
         )
     }
@@ -86,6 +87,7 @@ fun AddServerConnectionDialog(
             NetworkProtocol.SMB -> 445
             NetworkProtocol.FTP -> 21
             NetworkProtocol.WEBDAV -> 80
+            NetworkProtocol.SFTP -> 22
         },
         protocol = protocol,
         shareName = shareName.trim(),
@@ -149,7 +151,9 @@ fun AddServerConnectionDialog(
                                         NetworkProtocol.SMB -> "445"
                                         NetworkProtocol.FTP -> "21"
                                         NetworkProtocol.WEBDAV -> "80"
+                                        NetworkProtocol.SFTP -> "22"
                                     }
+                                    if (p == NetworkProtocol.SFTP) anonymous = false
                                 }
                                 .padding(vertical = 8.dp),
                             contentAlignment = Alignment.Center
@@ -214,12 +218,12 @@ fun AddServerConnectionDialog(
                     )
                 }
 
-                if (protocol == NetworkProtocol.WEBDAV) {
+                if (protocol == NetworkProtocol.WEBDAV || protocol == NetworkProtocol.SFTP) {
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
                         value = basePath,
                         onValueChange = { basePath = it },
-                        label = { Text("Base Path (e.g. /remote.php/dav/files/user)") },
+                        label = { Text(if (protocol == NetworkProtocol.SFTP) "Base Path (e.g. /home/user)" else "Base Path (e.g. /remote.php/dav/files/user)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp)

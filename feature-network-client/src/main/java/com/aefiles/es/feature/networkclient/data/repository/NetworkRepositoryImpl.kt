@@ -4,6 +4,7 @@ import com.aefiles.es.feature.networkclient.data.local.CredentialCipher
 import com.aefiles.es.feature.networkclient.data.local.ServerConnectionDao
 import com.aefiles.es.feature.networkclient.data.local.ServerConnectionEntity
 import com.aefiles.es.feature.networkclient.data.protocol.FtpClientManager
+import com.aefiles.es.feature.networkclient.data.protocol.SftpClientManager
 import com.aefiles.es.feature.networkclient.data.protocol.SmbClientManager
 import com.aefiles.es.feature.networkclient.data.protocol.WebDavClientManager
 import com.aefiles.es.feature.networkclient.data.transfer.TransferQueueManager
@@ -24,6 +25,7 @@ class NetworkRepositoryImpl @Inject constructor(
     private val smbManager: SmbClientManager,
     private val ftpManager: FtpClientManager,
     private val webDavManager: WebDavClientManager,
+    private val sftpManager: SftpClientManager,
     private val transferManager: TransferQueueManager,
     private val credentialCipher: CredentialCipher
 ) : NetworkRepository {
@@ -51,6 +53,7 @@ class NetworkRepositoryImpl @Inject constructor(
             NetworkProtocol.SMB -> smbManager.testConnection(connection)
             NetworkProtocol.FTP -> ftpManager.testConnection(connection)
             NetworkProtocol.WEBDAV -> webDavManager.testConnection(connection)
+            NetworkProtocol.SFTP -> sftpManager.testConnection(connection)
         }
 
     override suspend fun updateLastConnected(id: String) {
@@ -62,6 +65,7 @@ class NetworkRepositoryImpl @Inject constructor(
             NetworkProtocol.SMB -> smbManager.listDirectory(server, remotePath)
             NetworkProtocol.FTP -> ftpManager.listDirectory(server, remotePath)
             NetworkProtocol.WEBDAV -> webDavManager.listDirectory(server, remotePath)
+            NetworkProtocol.SFTP -> sftpManager.listDirectory(server, remotePath)
         }
 
     override suspend fun createRemoteDirectory(server: ServerConnection, remotePath: String): Result<Unit> =
@@ -69,6 +73,7 @@ class NetworkRepositoryImpl @Inject constructor(
             NetworkProtocol.SMB -> smbManager.createDirectory(server, remotePath)
             NetworkProtocol.FTP -> ftpManager.createDirectory(server, remotePath)
             NetworkProtocol.WEBDAV -> webDavManager.createDirectory(server, remotePath)
+            NetworkProtocol.SFTP -> sftpManager.createDirectory(server, remotePath)
         }
 
     override suspend fun deleteRemoteItem(server: ServerConnection, item: RemoteFileItem): Result<Unit> =
@@ -76,6 +81,7 @@ class NetworkRepositoryImpl @Inject constructor(
             NetworkProtocol.SMB -> smbManager.delete(server, item.path, item.isDirectory)
             NetworkProtocol.FTP -> ftpManager.delete(server, item.path, item.isDirectory)
             NetworkProtocol.WEBDAV -> webDavManager.delete(server, item.path)
+            NetworkProtocol.SFTP -> sftpManager.delete(server, item.path, item.isDirectory)
         }
 
     override fun getTransfers(): Flow<List<TransferTask>> = transferManager.transfers

@@ -69,7 +69,8 @@ class LanDeviceScanner @Inject constructor() {
             Triple(139, NetworkProtocol.SMB, "NetBIOS SMB (Port 139)"),
             Triple(21, NetworkProtocol.FTP, "FTP Server (Port 21)"),
             Triple(2121, NetworkProtocol.FTP, "AeFiles FTP (Port 2121)"),
-            Triple(8080, NetworkProtocol.WEBDAV, "WebDAV / HTTP (Port 8080)")
+            Triple(8080, NetworkProtocol.WEBDAV, "WebDAV / HTTP (Port 8080)"),
+            Triple(22, NetworkProtocol.SFTP, "SSH / SFTP (Port 22)")
         )
 
         for ((port, protocol, serviceDesc) in portsToProbe) {
@@ -94,6 +95,7 @@ class LanDeviceScanner @Inject constructor() {
                         NetworkProtocol.SMB -> "SMB Host ($ip)"
                         NetworkProtocol.FTP -> "FTP Host ($ip)"
                         NetworkProtocol.WEBDAV -> "WebDAV Host ($ip)"
+                        NetworkProtocol.SFTP -> "SFTP / SSH Host ($ip)"
                     }
                 }
 

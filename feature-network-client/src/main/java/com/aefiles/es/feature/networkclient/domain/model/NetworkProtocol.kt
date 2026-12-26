@@ -7,5 +7,6 @@ enum class NetworkProtocol(
 ) {
     SMB("SMB / CIFS (Windows Share)", 445, "smb"),
     FTP("FTP (File Transfer Protocol)", 21, "ftp"),
-    WEBDAV("WebDAV (HTTP / HTTPS)", 80, "webdav")
+    WEBDAV("WebDAV (HTTP / HTTPS)", 80, "webdav"),
+    SFTP("SFTP (SSH File Transfer)", 22, "sftp")
 }

@@ -2,6 +2,7 @@ package com.aefiles.es.feature.networkclient.data.transfer
 
 import android.os.Environment
 import com.aefiles.es.feature.networkclient.data.protocol.FtpClientManager
+import com.aefiles.es.feature.networkclient.data.protocol.SftpClientManager
 import com.aefiles.es.feature.networkclient.data.protocol.SmbClientManager
 import com.aefiles.es.feature.networkclient.data.protocol.WebDavClientManager
 import com.aefiles.es.feature.networkclient.domain.model.NetworkProtocol
@@ -26,7 +27,8 @@ import javax.inject.Singleton
 class TransferQueueManager @Inject constructor(
     private val smbManager: SmbClientManager,
     private val ftpManager: FtpClientManager,
-    private val webDavManager: WebDavClientManager
+    private val webDavManager: WebDavClientManager,
+    private val sftpManager: SftpClientManager
 ) {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val _transfers = MutableStateFlow<List<TransferTask>>(emptyList())
@@ -132,6 +134,7 @@ class TransferQueueManager @Inject constructor(
                                 NetworkProtocol.SMB -> smbManager.downloadFile(server, nextTask.sourcePath, destFile, progressCallback)
                                 NetworkProtocol.FTP -> ftpManager.downloadFile(server, nextTask.sourcePath, destFile, progressCallback)
                                 NetworkProtocol.WEBDAV -> webDavManager.downloadFile(server, nextTask.sourcePath, destFile, progressCallback)
+                                NetworkProtocol.SFTP -> sftpManager.downloadFile(server, nextTask.sourcePath, destFile, progressCallback)
                             }
                         }
                         TransferDirection.UPLOAD -> {
@@ -140,6 +143,7 @@ class TransferQueueManager @Inject constructor(
                                 NetworkProtocol.SMB -> smbManager.uploadFile(server, srcFile, nextTask.destinationPath, progressCallback)
                                 NetworkProtocol.FTP -> ftpManager.uploadFile(server, srcFile, nextTask.destinationPath, progressCallback)
                                 NetworkProtocol.WEBDAV -> webDavManager.uploadFile(server, srcFile, nextTask.destinationPath, progressCallback)
+                                NetworkProtocol.SFTP -> sftpManager.uploadFile(server, srcFile, nextTask.destinationPath, progressCallback)
                             }
                         }
                     }

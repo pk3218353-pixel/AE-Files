@@ -66,18 +66,21 @@ fun ServerConnectionCard(
         NetworkProtocol.SMB -> if (isDark) Color(0xFF0C4A6E) else Color(0xFFE0F2FE)
         NetworkProtocol.FTP -> if (isDark) Color(0xFF3B1D66) else Color(0xFFEDE9FE)
         NetworkProtocol.WEBDAV -> if (isDark) Color(0xFF064E3B) else Color(0xFFD1FAE5)
+        NetworkProtocol.SFTP -> if (isDark) Color(0xFF1E1B4B) else Color(0xFFE0E7FF)
     }
 
     val protocolTint = when (server.protocol) {
         NetworkProtocol.SMB -> if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
         NetworkProtocol.FTP -> if (isDark) Color(0xFFA78BFA) else Color(0xFF7C3AED)
         NetworkProtocol.WEBDAV -> if (isDark) Color(0xFF34D399) else Color(0xFF059669)
+        NetworkProtocol.SFTP -> if (isDark) Color(0xFFA5B4FC) else Color(0xFF4F46E5)
     }
 
     val protocolIcon = when (server.protocol) {
         NetworkProtocol.SMB -> Icons.Outlined.Folder
         NetworkProtocol.FTP -> Icons.Outlined.Terminal
         NetworkProtocol.WEBDAV -> Icons.Outlined.CloudQueue
+        NetworkProtocol.SFTP -> Icons.Outlined.Terminal
     }
 
     Card(

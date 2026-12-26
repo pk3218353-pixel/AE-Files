@@ -47,6 +47,9 @@ android {
             excludes += "META-INF/INDEX.LIST"
             excludes += "META-INF/io.netty.versions.properties"
             excludes += "META-INF/DEPENDENCIES"
+            excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
+            excludes += "META-INF/BCKEY.DSA"
+            excludes += "META-INF/BCKEY.SF"
         }
     }
 }
@@ -86,6 +89,7 @@ dependencies {
     implementation(libs.dcerpc)
     implementation(libs.commons.net)
     implementation(libs.sardine.android)
+    implementation(libs.sshj)
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)

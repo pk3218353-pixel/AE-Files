@@ -26,6 +26,10 @@ data class ServerConnection(
                 val path = if (basePath.startsWith("/")) basePath else "/$basePath"
                 "$scheme://$host:$port$path"
             }
+            NetworkProtocol.SFTP -> {
+                val path = if (basePath.isBlank() || basePath == "/") "" else if (basePath.startsWith("/")) basePath else "/$basePath"
+                "sftp://$host:$port$path"
+            }
         }
 
     val displayUrl: String

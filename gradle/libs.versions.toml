@@ -26,6 +26,7 @@ commonsCompress = "1.27.1"
 documentfile = "1.0.1"
 zxing = "3.5.3"
 libaums = "0.10.0"
+sshj = "0.39.0"
 junit = "4.13.2"
 junitVersion = "1.2.1"
 espressoCore = "3.6.1"
@@ -87,6 +88,7 @@ zip4j = { group = "net.lingala.zip4j", name = "zip4j", version.ref = "zip4j" }
 commons-compress = { group = "org.apache.commons", name = "commons-compress", version.ref = "commonsCompress" }
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 libaums = { group = "me.jahnen.libaums", name = "core", version.ref = "libaums" }
+sshj = { group = "com.hierynomus", name = "sshj", version.ref = "sshj" }
 
 # Testing
 junit = { group = "junit", name = "junit", version.ref = "junit" }
