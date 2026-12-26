@@ -263,6 +263,20 @@ fun SettingsScreen(
                 }
             }
 
+            item(key = "card_privileged_access") {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val privStatus = remember(context) {
+                    com.aefiles.es.core.data.privileged.PrivilegedAccessHelper.checkStatus(context)
+                }
+                SettingClickableRow(
+                    title = "Shizuku / Root Access Status",
+                    subtitle = privStatus.summaryLabel,
+                    icon = Icons.Outlined.Shield,
+                    onClick = {},
+                    isDark = isDark
+                )
+            }
+
             // 5. Section: Storage & Maintenance
             item(key = "section_maintenance") {
                 SectionTitle(title = "CACHE & STORAGE MAINTENANCE", icon = Icons.Outlined.CleaningServices)

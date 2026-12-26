@@ -1,20 +1,21 @@
 # AE-Files (Ae File Explorer)
 
-An open-source, modular Android file manager, storage analyzer, archive browser, app manager, and LAN network transfer client/server built with **Kotlin**, **Jetpack Compose**, **Material 3**, **Hilt**, **Coroutines & Flow**, and **Room**.
+An open-source, modular Android file manager, storage analyzer, archive browser, app manager, and LAN/SSH network transfer client/server built with **Kotlin**, **Jetpack Compose**, **Material 3**, **Hilt**, **Coroutines & Flow**, and **Room**.
 
 ---
 
-## Features
+## Implemented Features
 
-- **Local File Explorer (`:feature-local-files`)** — Browse internal storage, SD cards, and SAF directories; multi-select copy, move, rename, delete (with real error reporting), create folders, search, sort, and view properties.
-- **Network Client (`:feature-network-client`)** — Browse and transfer files over **SMB2/SMB3** (`SMBJ`), **FTP/FTPS** (`Commons Net`), and **WebDAV** (`Sardine`) with a transfer queue and LAN discovery. Saved passwords are encrypted at rest with **Android Keystore AES-256/GCM**.
-- **Built-in FTP Server (`:feature-network-server`)** — Embedded Apache MINA FTP foreground service with QR code sharing, live session/activity monitoring, and safe defaults (`anonymousAccess = false`, `allowWrite = false`, password required for non-anonymous mode).
+- **Local File Explorer (`:feature-local-files`)** — Browse internal storage, SD cards, SAF directories, and **rootless USB OTG FAT32/exFAT drives** (`libaums`); **multi-tab folder browsing**; multi-select copy/move/rename/delete (with real error reporting); **persistent bookmarks**; **recoverable Recycle Bin** (`.aefiles_trash/`); search, sort, and **on-demand SHA-256 / MD5 checksum verifier**.
+- **Adaptive Dual-Pane Layout (`:core-ui`, `:app`)** — On wide/tablet screens (`WindowWidthSizeClass.Expanded`), renders Local Files and Network Client side-by-side.
+- **Network Client (`:feature-network-client`)** — Browse and transfer files over **SMB2/SMB3** (`SMBJ`), **FTP/FTPS** (`Commons Net`), **WebDAV** (`Sardine`), and **SFTP / SSH** (`sshj` with **TOFU host key pinning**), plus LAN discovery and a transfer queue. Saved passwords are encrypted at rest with **Android Keystore AES-256/GCM**.
+- **Built-in FTP Server (`:feature-network-server`)** — Embedded Apache MINA FTP foreground service with QR code sharing, live session/activity monitoring, and safe defaults (`anonymousAccess = false`, `allowWrite = false`).
 - **Archive Browser & Compressor (`:feature-archive`)** — Browse, extract, and create **ZIP** (including AES-256 encryption via `Zip4j`) and **TAR / TAR.GZ / TAR.BZ2 / 7z** (`Commons Compress`), protected by canonical-path **Zip Slip** validation.
-- **Media Viewer (`:feature-media-viewer`)** — Built-in image viewer (zoom/pan via Coil), video & audio players (Media3 / ExoPlayer), and external `FileProvider` opener.
-- **Storage Analyzer (`:feature-storage-analyzer`)** — Category storage breakdown, largest files list, and empty-folder cleanup.
+- **Media & Text Viewer/Editor (`:feature-media-viewer`)** — Coil image viewer (zoom/pan), Media3 video/audio players, **built-in text / code / config viewer & editor** (line-number gutter, word wrap, 2 MB preview safety guard, atomic saves), and external `FileProvider` opener.
+- **Storage Analyzer (`:feature-storage-analyzer`)** — **Interactive Canvas storage treemap**, category breakdown, **3-stage duplicate file finder** (size → 64 KB head/tail hash → full SHA-256), largest files list, and empty-folder cleanup.
 - **App Manager (`:feature-app-manager`)** — List installed user/system apps, inspect metadata, launch, uninstall, share, and single/batch export APKs.
-- **Android TV Companion (`:tv`)** — D-pad-friendly 10-foot local file explorer built with Compose for TV.
-- **Theming & Settings (`:core-ui`, `:app`)** — Frosted glass Material 3 theme, light/dark modes, customizable accent colors, hidden file toggle, and cache cleaner.
+- **Security & App Lock (`:core-data`, `:app`)** — Salted **PBKDF2-HMAC-SHA256** (120k iterations) PIN lock with optional **BiometricPrompt** unlock on API 28+, plus Shizuku / Root status detection for Android 13+ restricted paths.
+- **Android TV Companion (`:tv`)** — D-pad-friendly 10-foot experience with Local Files, **Network Client (SMB/FTP/WebDAV/SFTP)**, and **built-in Media & Text Viewer**.
 
 ---
 
@@ -22,16 +23,16 @@ An open-source, modular Android file manager, storage analyzer, archive browser,
 
 ```
 AE-Files/
-├── app/                      # Mobile app shell, navigation, permissions, settings
-├── tv/                       # Android TV app variant
-├── core-data/                # Shared domain models, preferences, local file repository
-├── core-ui/                  # Design system, themes, glass components, adaptive layout
-├── feature-local-files/      # Local explorer UI, use cases, dialogs, preview pane
-├── feature-network-client/   # SMB, FTP, WebDAV client, Room DB, Keystore cipher, transfers
+├── app/                      # Mobile app shell, navigation, permissions, app lock, settings
+├── tv/                       # Android TV app variant (files, network, media/text viewer)
+├── core-data/                # Models, prefs, hashing, bookmarks, trash, app lock, privileged helper
+├── core-ui/                  # Design system, themes, glass components, adaptive dual-pane layout
+├── feature-local-files/      # Explorer UI, multi-tab strip, USB OTG (libaums), bookmarks & trash UI
+├── feature-network-client/   # SMB, FTP, WebDAV, SFTP (sshj TOFU), Room DB, Keystore cipher
 ├── feature-network-server/   # Embedded Apache MINA FTP server service + QR sharing
-├── feature-media-viewer/     # Coil image viewer & Media3 video/audio players
+├── feature-media-viewer/     # Coil image, Media3 video/audio, and text/code viewer/editor
 ├── feature-archive/          # Zip4j & Commons Compress explorer/extractor/compressor
-├── feature-storage-analyzer/ # Storage breakdown, largest files, empty-folder cleaner
+├── feature-storage-analyzer/ # Treemap, 3-stage duplicate finder, categories, cleanup
 └── feature-app-manager/      # Installed apps list, APK backup/export, sharing
 ```
 
@@ -41,9 +42,10 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for additional architecture notes.
 
 ## Security & Privacy Highlights
 
-- **Encrypted saved credentials** — Network server passwords are encrypted with Android Keystore (`AES/GCM/NoPadding`, `enc:v1:` format) and excluded from Android Auto Backup / device transfers (`backup_rules.xml`, `data_extraction_rules.xml`).
-- **Zip Slip protection** — Canonical-path boundary validation blocks `../` and backslash traversal during ZIP, 7z, and TAR extraction.
-- **Safe path validation** — Rename and folder creation reject blank names, `.`, `..`, `/`, `\`, and null characters.
+- **Encrypted saved credentials** — Network server passwords are encrypted with Android Keystore (`AES/GCM/NoPadding`, `enc:v1:` format) and excluded from Android Auto Backup / device transfers.
+- **Salted PBKDF2 App Lock** — Lock PIN hashes (`120,000` iterations, random salt) are excluded from backups (`aefiles_app_lock.xml`) and verified in constant time.
+- **SFTP TOFU Host Key Pinning** — Rejects changed SSH host keys to guard against MITM attacks.
+- **Zip Slip & Path Validation** — Canonical-path checks block archive traversal; rename/mkdir reject `.`, `..`, `/`, `\`, and null bytes.
 - **Externalized release signing** — Release builds load keystore settings from an untracked `keystore.properties` file or environment variables rather than hardcoded credentials.
 - **Safe FTP server defaults** — Anonymous access and write access default to `false`.
 
@@ -62,17 +64,17 @@ Copy `keystore.properties.example` to `keystore.properties` (gitignored) and fil
 - `AEFILES_KEY_ALIAS`
 - `AEFILES_KEY_PASSWORD`
 
-Debug builds and unit tests work without a release keystore.
-
 ### Commands
 ```bash
-# Run JVM unit tests across all tested modules (30 tests)
+# Run JVM unit tests across all 8 tested modules (58 tests)
 ./gradlew :core-data:testDebugUnitTest \
           :feature-archive:testDebugUnitTest \
           :feature-storage-analyzer:testDebugUnitTest \
           :feature-network-client:testDebugUnitTest \
           :feature-network-server:testDebugUnitTest \
-          :feature-app-manager:testDebugUnitTest
+          :feature-app-manager:testDebugUnitTest \
+          :feature-media-viewer:testDebugUnitTest \
+          :feature-local-files:testDebugUnitTest
 
 # Build debug APKs
 ./gradlew :app:assembleDebug
@@ -81,27 +83,27 @@ Debug builds and unit tests work without a release keystore.
 
 ---
 
-## Open-Source Roadmap
+## Open-Source Roadmap Status
 
-We prioritize **open-source, privacy-respecting features** first and list proprietary/closed-service integrations last.
+### Completed (Open-Source, Tiers 1–3)
+- [x] **#1** Real 3-stage Duplicate File Finder + on-demand SHA-256/MD5 Checksum Verifier
+- [x] **#2** Persistent Bookmarks + recoverable Recycle Bin (Trash)
+- [x] **#3** Biometric / salted PBKDF2 PIN App Lock
+- [x] **#4** Built-in Text / Code / Config Viewer & Editor
+- [x] **#5** Rootless USB OTG Support (`magnusja/libaums`, Apache-2.0)
+- [x] **#6** SFTP / SSH Client (`hierynomus/sshj`, Apache-2.0) with TOFU host key pinning
+- [x] **#7** Adaptive Dual-Pane Layout & Multi-Tab Folder Browser
+- [x] **#8** Interactive Canvas Storage Treemap Visualization
+- [x] **#9** Android TV Parity (Local Files + Network Client + Media & Text Viewer)
+- [x] **#10** Optional Shizuku / Root Detection & Safe Read-Only Helper
 
-### Planned Open-Source Features (Priority Order)
-1. **Real Duplicate File Finder & On-Demand SHA-256/MD5 Checksum Verifier** *(size → partial hash → full SHA-256 pipeline)*
-2. **Favorites / Bookmarks & Recycle Bin (Trash)** *(soft delete, restore, empty trash)*
-3. **Biometric / PIN App & Folder Lock** *(AndroidX Biometric)*
-4. **Built-in Text / Code / Config Viewer & Editor**
-5. **USB OTG Support** *(rootless FAT32/exFAT via Apache-2.0 `libaums`)*
-6. **SFTP Client (SSH)** *(completing SMB + FTP + WebDAV + SFTP)*
-7. **Dual-Pane Commander & Multi-Tab Browsing** *(leveraging `WindowWidthSizeClass`)*
-8. **Interactive Storage Treemap / Sunburst Drill-Down**
-9. **Root / Shizuku Access** *(optional power-user access to `Android/data` and `Android/obb`)*
-10. **Android TV Feature Parity** *(network client & built-in media viewer on `:tv`)*
-
-### Proprietary / Closed-Service Integrations (Deferred / Last)
-- Google Drive, Microsoft OneDrive, Dropbox, and other closed-ecosystem cloud connectors (currently placeholder `Cloud` tab).
+### Remaining / Deferred (Proprietary & Closed-Service Integrations — Last)
+- [ ] Google Drive, Microsoft OneDrive, Dropbox, and other closed-ecosystem cloud connectors (currently placeholder `Cloud` tab).
+- [ ] Optional full Shizuku binder IPC integration (for non-root `Android/data` writes if desired).
+- [ ] Release R8/ProGuard keep rules verification for SMBJ / Sardine / MINA / Zip4j / SSHJ.
 
 ---
 
-## Contributing & Status
+## Contributing
 
-This project is actively evolving. Issues, bug reports, and pull requests are welcome.
+Issues, bug reports, and pull requests are welcome.
