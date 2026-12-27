@@ -1,5 +1,6 @@
 package com.aefiles.es.feature.networkclient.presentation
 
+import com.aefiles.es.core.data.clipboard.UniversalClipboardState
 import com.aefiles.es.feature.networkclient.domain.model.DiscoveredServer
 import com.aefiles.es.feature.networkclient.domain.model.RemoteFileItem
 import com.aefiles.es.feature.networkclient.domain.model.ServerConnection
@@ -31,7 +32,8 @@ data class NetworkUiState(
     val itemToInspect: RemoteFileItem? = null,
     val selectedFilterCategory: String = "ALL",
     val isGridView: Boolean = false,
-    val thumbnailPaths: Map<String, String> = emptyMap()
+    val thumbnailPaths: Map<String, String> = emptyMap(),
+    val universalClipboard: UniversalClipboardState? = null
 ) {
     val activeTransfersCount: Int
         get() = transfers.count { it.status == TransferStatus.RUNNING || it.status == TransferStatus.QUEUED }

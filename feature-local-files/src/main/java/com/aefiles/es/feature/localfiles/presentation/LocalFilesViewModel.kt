@@ -2,6 +2,8 @@ package com.aefiles.es.feature.localfiles.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.aefiles.es.core.data.clipboard.ClipboardEntry
+import com.aefiles.es.core.data.clipboard.UniversalClipboard
 import com.aefiles.es.core.data.model.FileOperationProgress
 import com.aefiles.es.core.data.model.Resource
 import com.aefiles.es.core.data.model.StorageItem
@@ -50,7 +52,8 @@ class LocalFilesViewModel @Inject constructor(
     private val preferencesRepository: UserPreferencesRepository,
     private val bookmarksRepository: BookmarksRepository,
     private val trashManager: TrashManager,
-    private val usbOtgManager: UsbOtgManager
+    private val usbOtgManager: UsbOtgManager,
+    private val universalClipboard: UniversalClipboard
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(LocalFilesUiState())
@@ -75,6 +78,16 @@ class LocalFilesViewModel @Inject constructor(
         viewModelScope.launch {
             bookmarksRepository.bookmarks.collect { list ->
                 _uiState.update { it.copy(bookmarks = list) }
+            }
+        }
+        viewModelScope.launch {
+            universalClipboard.state.collect { clip ->
+                _uiState.update { state ->
+                    state.copy(
+                        universalClipboard = clip,
+                        clipboard = if (clip == null || clip.hasRemoteEntries) null else state.clipboard
+                    )
+                }
             }
         }
         loadDirectory("/storage/emulated/0")
@@ -582,10 +595,13 @@ class LocalFilesViewModel @Inject constructor(
     }
 
     fun copySelected(items: List<StorageItem>) {
+        universalClipboard.copy(
+            items.map { ClipboardEntry.LocalEntry(it.name, it.path, it.isDirectory, it.size) }
+        )
         _uiState.update {
             it.copy(
                 clipboard = ClipboardState(items = items, isCut = false),
-                userMessage = "Copied " + items.size + " item(s) to clipboard",
+                userMessage = "Copied " + items.size + " item(s) — paste locally or on any network share",
                 selectedItemIds = emptySet(),
                 isMultiSelectMode = false
             )
@@ -593,10 +609,13 @@ class LocalFilesViewModel @Inject constructor(
     }
 
     fun cutSelected(items: List<StorageItem>) {
+        universalClipboard.cut(
+            items.map { ClipboardEntry.LocalEntry(it.name, it.path, it.isDirectory, it.size) }
+        )
         _uiState.update {
             it.copy(
                 clipboard = ClipboardState(items = items, isCut = true),
-                userMessage = "Cut " + items.size + " item(s) to clipboard",
+                userMessage = "Cut " + items.size + " item(s) — paste locally or on any network share",
                 selectedItemIds = emptySet(),
                 isMultiSelectMode = false
             )
@@ -612,6 +631,7 @@ class LocalFilesViewModel @Inject constructor(
             flow.collect { progress ->
                 _uiState.update { it.copy(operationProgress = progress) }
                 if (progress is FileOperationProgress.Completed) {
+                    if (cb.isCut) universalClipboard.clearIfCut()
                     _uiState.update {
                         it.copy(
                             clipboard = if (cb.isCut) null else cb,
@@ -625,6 +645,7 @@ class LocalFilesViewModel @Inject constructor(
     }
 
     fun clearClipboard() {
+        universalClipboard.clear()
         _uiState.update { it.copy(clipboard = null) }
     }
 

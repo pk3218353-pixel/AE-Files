@@ -1,5 +1,6 @@
 package com.aefiles.es.feature.localfiles.presentation
 
+import com.aefiles.es.core.data.clipboard.UniversalClipboardState
 import com.aefiles.es.core.data.model.FileOperationProgress
 import com.aefiles.es.core.data.model.StorageItem
 import com.aefiles.es.core.data.model.StorageStats
@@ -52,6 +53,7 @@ data class LocalFilesUiState(
     val isMultiSelectMode: Boolean = false,
     val selectedForPreview: StorageItem? = null,
     val clipboard: ClipboardState? = null,
+    val universalClipboard: UniversalClipboardState? = null,
     val operationProgress: FileOperationProgress = FileOperationProgress.Idle,
     val dialogState: DialogState? = null,
     val userMessage: String? = null,

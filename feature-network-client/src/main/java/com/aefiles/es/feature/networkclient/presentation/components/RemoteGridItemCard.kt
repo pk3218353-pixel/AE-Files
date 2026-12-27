@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MoreVert
@@ -59,6 +61,8 @@ fun RemoteGridItemCard(
     thumbnailFile: File?,
     onRequestThumbnail: () -> Unit,
     onClick: () -> Unit,
+    onCopy: () -> Unit = {},
+    onCut: () -> Unit = {},
     onDownload: () -> Unit,
     onDelete: () -> Unit,
     onInfo: () -> Unit,
@@ -216,6 +220,22 @@ fun RemoteGridItemCard(
                                     leadingIcon = { Icon(Icons.Outlined.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp)) }
                                 )
                             }
+                            DropdownMenuItem(
+                                text = { Text("Copy") },
+                                onClick = {
+                                    isMenuOpen = false
+                                    onCopy()
+                                },
+                                leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Move / Cut") },
+                                onClick = {
+                                    isMenuOpen = false
+                                    onCut()
+                                },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                            )
                             DropdownMenuItem(
                                 text = { Text("Properties") },
                                 onClick = {

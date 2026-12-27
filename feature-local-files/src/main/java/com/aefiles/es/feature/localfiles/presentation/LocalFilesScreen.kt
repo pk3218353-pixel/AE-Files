@@ -114,6 +114,7 @@ fun LocalFilesScreen(
     onStorageAnalyzerClick: (() -> Unit)? = null,
     onAppManagerClick: (() -> Unit)? = null,
     onDoubleBackExit: (() -> Unit)? = null,
+    onPasteRemoteToLocal: ((destPath: String) -> Unit)? = null,
     viewModel: LocalFilesViewModel = hiltViewModel(),
     modifier: Modifier = Modifier
 ) {
@@ -884,19 +885,28 @@ fun LocalFilesScreen(
                     )
                 }
 
-                if (uiState.clipboard != null && !uiState.isMultiSelectMode) {
-                    uiState.clipboard?.let { cb ->
-                        PasteActionBar(
-                            clipboard = cb,
-                            onPaste = { viewModel.pasteClipboard() },
-                            onCancel = { viewModel.clearClipboard() },
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .navigationBarsPadding()
-                                .padding(bottom = 86.dp, start = 16.dp, end = 16.dp)
-                        )
-                    }
+                val universalClip = uiState.universalClipboard
+                if ((universalClip != null || uiState.clipboard != null) && !uiState.isMultiSelectMode) {
+                    val isRemoteClip = universalClip?.hasRemoteEntries == true
+                    val summary = universalClip?.summaryText ?: uiState.clipboard?.let {
+                        (if (it.isCut) "Moving" else "Copying") + " ${it.items.size} item(s)"
+                    } ?: ""
+                    PasteActionBar(
+                        summaryText = summary,
+                        onPaste = {
+                            if (isRemoteClip) {
+                                onPasteRemoteToLocal?.invoke(uiState.currentPath)
+                            } else {
+                                viewModel.pasteClipboard()
+                            }
+                        },
+                        onCancel = { viewModel.clearClipboard() },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(bottom = 86.dp, start = 16.dp, end = 16.dp)
+                    )
                 }
 
                 SnackbarHost(

@@ -34,6 +34,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Dns
@@ -273,6 +275,8 @@ fun NetworkScreen(
                 RemoteFileExplorerContent(
                     uiState = uiState,
                     onItemClick = streamIfSupported,
+                    onCopy = viewModel::copyRemoteItem,
+                    onCut = viewModel::cutRemoteItem,
                     onDownload = viewModel::downloadRemoteItem,
                     onDelete = viewModel::openDeleteConfirm,
                     onInfo = viewModel::openInspect,
@@ -314,6 +318,56 @@ fun NetworkScreen(
                     CircularProgressIndicator(
                         color = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
                     )
+                }
+            }
+
+            val clip = uiState.universalClipboard
+            AnimatedVisibility(
+                visible = uiState.activeServer != null && clip != null && !uiState.isTransferSheetOpen,
+                enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+                exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = if (uiState.activeTransfersCount > 0) 136.dp else 90.dp, start = 16.dp, end = 16.dp)
+            ) {
+                if (clip != null) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shadowElevation = 6.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = clip.summaryText,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Button(onClick = viewModel::pasteToCurrentRemote) {
+                                Icon(Icons.Default.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Paste Here", fontSize = 12.sp)
+                            }
+                            IconButton(onClick = viewModel::clearClipboard, modifier = Modifier.size(32.dp)) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = "Cancel Paste",
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -634,6 +688,8 @@ private fun NetworkDashboardContent(
 private fun RemoteFileExplorerContent(
     uiState: NetworkUiState,
     onItemClick: (RemoteFileItem) -> Unit,
+    onCopy: (RemoteFileItem) -> Unit,
+    onCut: (RemoteFileItem) -> Unit,
     onDownload: (RemoteFileItem) -> Unit,
     onDelete: (RemoteFileItem) -> Unit,
     onInfo: (RemoteFileItem) -> Unit,
@@ -729,6 +785,8 @@ private fun RemoteFileExplorerContent(
                                 thumbnailFile = null,
                                 onRequestThumbnail = {},
                                 onClick = { onItemClick(dir) },
+                                onCopy = { onCopy(dir) },
+                                onCut = { onCut(dir) },
                                 onDownload = { onDownload(dir) },
                                 onDelete = { onDelete(dir) },
                                 onInfo = { onInfo(dir) },
@@ -745,6 +803,8 @@ private fun RemoteFileExplorerContent(
                     RemoteItemCard(
                         item = dir,
                         onClick = { onItemClick(dir) },
+                        onCopy = { onCopy(dir) },
+                        onCut = { onCut(dir) },
                         onDownload = { onDownload(dir) },
                         onDelete = { onDelete(dir) },
                         onInfo = { onInfo(dir) }
@@ -784,6 +844,8 @@ private fun RemoteFileExplorerContent(
                                 thumbnailFile = thumbFile,
                                 onRequestThumbnail = { onRequestThumbnail(file) },
                                 onClick = { onItemClick(file) },
+                                onCopy = { onCopy(file) },
+                                onCut = { onCut(file) },
                                 onDownload = { onDownload(file) },
                                 onDelete = { onDelete(file) },
                                 onInfo = { onInfo(file) },
@@ -803,6 +865,8 @@ private fun RemoteFileExplorerContent(
                         thumbnailFile = thumbFile,
                         onRequestThumbnail = { onRequestThumbnail(file) },
                         onClick = { onItemClick(file) },
+                        onCopy = { onCopy(file) },
+                        onCut = { onCut(file) },
                         onDownload = { onDownload(file) },
                         onDelete = { onDelete(file) },
                         onInfo = { onInfo(file) }

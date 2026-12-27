@@ -28,6 +28,22 @@ fun PasteActionBar(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val actionName = if (clipboard.isCut) "Moving" else "Copying"
+    PasteActionBar(
+        summaryText = "$actionName ${clipboard.items.size} item(s)",
+        onPaste = onPaste,
+        onCancel = onCancel,
+        modifier = modifier
+    )
+}
+
+@Composable
+fun PasteActionBar(
+    summaryText: String,
+    onPaste: () -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -41,11 +57,11 @@ fun PasteActionBar(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val actionName = if (clipboard.isCut) "Moving" else "Copying"
             Text(
-                text = "$actionName ${clipboard.items.size} item(s)",
+                text = summaryText,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
+                maxLines = 1,
                 modifier = Modifier.weight(1f)
             )
 

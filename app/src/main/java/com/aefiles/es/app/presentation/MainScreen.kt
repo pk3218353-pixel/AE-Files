@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.aefiles.es.app.presentation.settings.SettingsScreen
 import com.aefiles.es.core.data.model.FileCategory
 import com.aefiles.es.core.data.model.StorageItem
@@ -60,11 +61,13 @@ import com.aefiles.es.core.ui.theme.LocalAeGlassTokens
 import com.aefiles.es.feature.appmanager.presentation.AppManagerScreen
 import com.aefiles.es.feature.archive.presentation.ArchiveBrowserScreen
 import com.aefiles.es.feature.localfiles.presentation.LocalFilesScreen
+import com.aefiles.es.feature.localfiles.presentation.LocalFilesViewModel
 import com.aefiles.es.feature.mediaviewer.data.util.TextFileHelper
 import com.aefiles.es.feature.mediaviewer.domain.model.MediaItem
 import com.aefiles.es.feature.mediaviewer.domain.model.MediaType
 import com.aefiles.es.feature.mediaviewer.presentation.UniversalMediaViewerScreen
 import com.aefiles.es.feature.networkclient.presentation.NetworkScreen
+import com.aefiles.es.feature.networkclient.presentation.NetworkViewModel
 import com.aefiles.es.feature.storageanalyzer.presentation.StorageAnalyzerScreen
 import java.io.File
 
@@ -84,6 +87,16 @@ fun MainScreen(
     var currentTab by remember { mutableStateOf(MainTab.FILES) }
     val context = LocalContext.current
     val isDark = LocalAeGlassTokens.current.isDark
+    val localFilesViewModel: LocalFilesViewModel = hiltViewModel()
+    val networkViewModel: NetworkViewModel = hiltViewModel()
+
+    val pasteRemoteToLocal: (String) -> Unit = { destPath ->
+        Toast.makeText(context, "Starting transfer to ${File(destPath).name.ifBlank { "Local Storage" }}...", Toast.LENGTH_SHORT).show()
+        networkViewModel.pasteRemoteToLocal(destPath) {
+            localFilesViewModel.refresh()
+            Toast.makeText(context, "Paste complete", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     var activeArchiveFile by remember { mutableStateOf<File?>(null) }
     var activeViewerMedia by remember { mutableStateOf<MediaItem?>(initialMediaItem) }
@@ -182,6 +195,8 @@ fun MainScreen(
                             onStorageAnalyzerClick = { showStorageAnalyzer = true },
                             onAppManagerClick = { showAppManager = true },
                             onDoubleBackExit = handleDoubleBackExit,
+                            onPasteRemoteToLocal = pasteRemoteToLocal,
+                            viewModel = localFilesViewModel,
                             modifier = paneModifier
                         )
                     },
@@ -189,7 +204,8 @@ fun MainScreen(
                         Box(modifier = paneModifier) {
                             NetworkScreen(
                                 onDoubleBackExit = handleDoubleBackExit,
-                                onOpenRemoteMedia = openRemoteMedia
+                                onOpenRemoteMedia = openRemoteMedia,
+                                viewModel = networkViewModel
                             )
                         }
                     },
@@ -198,7 +214,8 @@ fun MainScreen(
                 )
                 MainTab.NETWORK -> NetworkScreen(
                     onDoubleBackExit = handleDoubleBackExit,
-                    onOpenRemoteMedia = openRemoteMedia
+                    onOpenRemoteMedia = openRemoteMedia,
+                    viewModel = networkViewModel
                 )
                 MainTab.SETTINGS -> SettingsScreen()
             }
