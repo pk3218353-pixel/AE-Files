@@ -18,8 +18,12 @@ data class AppInfoItem(
     val targetSdkVersion: Int,
     val minSdkVersion: Int,
     val sourceDir: String,
+    val splitSourceDirs: List<String> = emptyList(),
     val icon: Drawable? = null
 ) {
+    val isSplitApp: Boolean
+        get() = splitSourceDirs.isNotEmpty()
+
     val formattedSize: String
         get() {
             if (apkSizeBytes <= 0) return "0 B"
@@ -39,7 +43,8 @@ data class AppInfoItem(
         get() {
             val safeName = appName.replace("[^a-zA-Z0-9.-]".toRegex(), "_")
             val safeVersion = versionName.replace("[^a-zA-Z0-9.-]".toRegex(), "_")
-            return safeName + "_v" + safeVersion + ".apk"
+            val ext = if (isSplitApp) ".apks" else ".apk"
+            return safeName + "_v" + safeVersion + ext
         }
 }
 
@@ -61,6 +66,7 @@ data class ApkExportProgress(
     val processedCount: Int = 0,
     val totalCount: Int = 0,
     val failedCount: Int = 0,
+    val splitBundleCount: Int = 0,
     val isCompleted: Boolean = false,
     val exportedFiles: List<File> = emptyList(),
     val error: String? = null

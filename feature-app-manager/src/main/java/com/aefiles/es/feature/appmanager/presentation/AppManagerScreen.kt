@@ -114,6 +114,8 @@ fun AppManagerScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     var showSortMenu by remember { mutableStateOf(false) }
+    var splitWarningApp by remember { mutableStateOf<AppInfoItem?>(null) }
+    var splitWarningIsShare by remember { mutableStateOf(false) }
 
     BackHandler(enabled = uiState.isSearching || uiState.isMultiSelectMode) {
         when {
@@ -276,11 +278,22 @@ fun AppManagerScreen(
                         isSelected = isSelected,
                         isMultiSelectMode = uiState.isMultiSelectMode,
                         onToggleSelect = { viewModel.toggleSelection(appItem.packageName) },
-                        onExportApk = { viewModel.exportSingleApk(appItem) },
+                        onExportApk = {
+                            if (appItem.isSplitApp) {
+                                splitWarningApp = appItem
+                                splitWarningIsShare = false
+                            } else {
+                                viewModel.exportSingleApk(appItem)
+                            }
+                        },
                         onShareApk = {
-                            val apk = File(appItem.sourceDir)
-                            if (apk.exists()) {
-                                FileOpenerHelper.shareFile(context, apk)
+                            if (appItem.isSplitApp) {
+                                splitWarningApp = appItem
+                                splitWarningIsShare = true
+                            } else {
+                                viewModel.prepareShareFile(appItem) { file ->
+                                    FileOpenerHelper.shareFile(context, file)
+                                }
                             }
                         },
                         onLaunch = { viewModel.launchApp(appItem.packageName) },
@@ -352,6 +365,48 @@ fun AppManagerScreen(
                         color = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
                     )
                 }
+            }
+
+            val warningApp = splitWarningApp
+            if (warningApp != null) {
+                AlertDialog(
+                    onDismissRequest = { splitWarningApp = null },
+                    title = {
+                        Text(
+                            text = "Split APK App",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                        )
+                    },
+                    text = {
+                        Text(
+                            text = "${warningApp.appName} is a split app (${warningApp.splitSourceDirs.size + 1} APK parts). A standalone .apk won't install on another phone.\n\nAE Files can ${if (splitWarningIsShare) "share" else "export"} all parts together as ${warningApp.sanitizedExportFileName}, which can be installed on compatible devices using a split-APK installer (e.g. SAI or APKMirror Installer).",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                val target = warningApp
+                                val isShare = splitWarningIsShare
+                                splitWarningApp = null
+                                if (isShare) {
+                                    viewModel.prepareShareFile(target) { file ->
+                                        FileOpenerHelper.shareFile(context, file)
+                                    }
+                                } else {
+                                    viewModel.exportSingleApk(target)
+                                }
+                            }
+                        ) {
+                            Text(if (splitWarningIsShare) "Share .apks" else "Export .apks")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { splitWarningApp = null }) {
+                            Text("Cancel")
+                        }
+                    }
+                )
             }
 
             val exportProgress = uiState.exportProgress
@@ -591,6 +646,14 @@ private fun AppItemCard(
                         backgroundColor = if (isDark) Color(0xFF1E293B) else Color(0xFFF1F5F9),
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (item.isSplitApp) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        TechBadge(
+                            text = "SPLIT",
+                            backgroundColor = if (isDark) Color(0xFF78350F).copy(alpha = 0.5f) else Color(0xFFFEF3C7),
+                            contentColor = if (isDark) Color(0xFFFCD34D) else Color(0xFFB45309)
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(3.dp))
@@ -640,7 +703,7 @@ private fun AppItemCard(
                     onDismissRequest = { isMenuOpen = false }
                 ) {
                     DropdownMenuItem(
-                        text = { Text("Backup / Export APK") },
+                        text = { Text(if (item.isSplitApp) "Backup Bundle (.apks)" else "Backup / Export APK") },
                         onClick = {
                             isMenuOpen = false
                             onExportApk()
@@ -650,7 +713,7 @@ private fun AppItemCard(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("Share APK") },
+                        text = { Text(if (item.isSplitApp) "Share Bundle (.apks)" else "Share APK") },
                         onClick = {
                             isMenuOpen = false
                             onShareApk()

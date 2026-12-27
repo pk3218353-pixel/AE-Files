@@ -64,6 +64,7 @@ object MimeUtils {
             "7z" -> "application/x-7z-compressed"
             "rar" -> "application/vnd.rar"
             "apk" -> "application/vnd.android.package-archive"
+            "apks" -> "application/zip"
 
             else -> "*/*"
         }

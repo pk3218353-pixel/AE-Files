@@ -161,12 +161,45 @@ class AppManagerViewModel @Inject constructor(
             try {
                 val destDir = withContext(Dispatchers.IO) { repository.getDefaultBackupDirectory() }
                 val target = repository.exportApk(app, destDir)
-                _uiState.update {
-                    it.copy(userMessage = "Saved to Documents/Ae File Explorer/APKs/${target.name}")
+                val message = if (app.isSplitApp) {
+                    "Split app: a standalone APK won't work on other phones. Saved ${target.name} bundle to Documents/Ae File Explorer/APKs (install with SAI / APKMirror Installer)."
+                } else {
+                    "Saved to Documents/Ae File Explorer/APKs/${target.name}"
                 }
+                _uiState.update { it.copy(userMessage = message) }
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(userMessage = "Export failed: " + (e.localizedMessage ?: "Unknown error"))
+                }
+            }
+        }
+    }
+
+    fun prepareShareFile(app: AppInfoItem, onReady: (File) -> Unit) {
+        viewModelScope.launch {
+            try {
+                if (app.isSplitApp) {
+                    _uiState.update {
+                        it.copy(
+                            exportProgress = ApkExportProgress(
+                                currentAppName = "Bundling ${app.appName} splits...",
+                                processedCount = 0,
+                                totalCount = 1
+                            )
+                        )
+                    }
+                }
+                val file = repository.prepareShareFile(app)
+                if (app.isSplitApp) {
+                    _uiState.update { it.copy(exportProgress = null) }
+                }
+                onReady(file)
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        exportProgress = null,
+                        userMessage = "Share failed: " + (e.localizedMessage ?: "Unknown error")
+                    )
                 }
             }
         }
@@ -181,10 +214,15 @@ class AppManagerViewModel @Inject constructor(
             repository.batchExportApks(selectedApps, destDir).collect { progress ->
                 if (progress.isCompleted) {
                     val savedCount = progress.exportedFiles.size
+                    val splitNote = if (progress.splitBundleCount > 0) {
+                        " (${progress.splitBundleCount} split .apks — standalone APK won't work)"
+                    } else {
+                        ""
+                    }
                     val msg = when {
                         savedCount == 0 && progress.error != null -> "Backup failed: ${progress.error}"
-                        progress.failedCount > 0 -> "Backed up $savedCount APK(s), ${progress.failedCount} failed (${progress.error ?: "error"})"
-                        else -> "Backed up $savedCount APK(s) to Documents/Ae File Explorer/APKs"
+                        progress.failedCount > 0 -> "Backed up $savedCount app(s)$splitNote, ${progress.failedCount} failed (${progress.error ?: "error"})"
+                        else -> "Backed up $savedCount app(s)$splitNote to Documents/Ae File Explorer/APKs"
                     }
                     _uiState.update {
                         it.copy(
