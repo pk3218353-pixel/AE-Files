@@ -50,10 +50,10 @@ class SmbClientManager @Inject constructor() {
     )
 
     private fun connectToHost(server: ServerConnection): Connection {
-        val portsToTry = if (server.port > 0 && server.port != 445) {
-            listOf(server.port, 445, 139)
-        } else {
-            listOf(445, 139)
+        val portsToTry = when {
+            server.port > 0 && server.port != 445 && server.port != 139 -> listOf(server.port)
+            server.port == 139 -> listOf(139, 445)
+            else -> listOf(445)
         }
         var lastEx: Exception? = null
         for (p in portsToTry) {
@@ -63,7 +63,7 @@ class SmbClientManager @Inject constructor() {
                 lastEx = e
             }
         }
-        throw lastEx ?: Exception("Unable to connect to SMB server at " + server.host)
+        throw lastEx ?: Exception("Unable to connect to SMB server at ${server.host}:${server.port}")
     }
 
     private fun resolveShareAndPath(server: ServerConnection, remotePath: String): Pair<String, String> {
@@ -99,52 +99,41 @@ class SmbClientManager @Inject constructor() {
     }
 
     private fun authenticateSession(connection: Connection, server: ServerConnection): Session {
-        val authContext = if (server.anonymous || (server.username.isBlank() && server.password.isBlank())) {
-            try {
-                AuthenticationContext.guest()
-            } catch (e: Exception) {
-                AuthenticationContext.anonymous()
-            }
-        } else {
-            val domain = if (server.username.contains('\\')) {
-                server.username.substringBefore('\\')
-            } else if (server.username.contains('/')) {
-                server.username.substringBefore('/')
-            } else null
-            val actualUser = if (server.username.contains('\\')) {
-                server.username.substringAfter('\\')
-            } else if (server.username.contains('/')) {
-                server.username.substringAfter('/')
-            } else server.username
-
-            AuthenticationContext(actualUser, server.password.toCharArray(), domain ?: "")
-        }
-
-        return try {
-            connection.authenticate(authContext)
-        } catch (e: Exception) {
-            if (!server.anonymous) {
+        val useGuestOrAnon = server.anonymous || (server.username.isBlank() && server.password.isBlank())
+        if (useGuestOrAnon) {
+            return try {
+                connection.authenticate(AuthenticationContext.guest())
+            } catch (guestEx: Exception) {
                 try {
-                    connection.authenticate(AuthenticationContext.guest())
-                } catch (e2: Exception) {
-                    try {
-                        connection.authenticate(AuthenticationContext.anonymous())
-                    } catch (e3: Exception) {
-                        throw e
-                    }
+                    connection.authenticate(AuthenticationContext.anonymous())
+                } catch (_: Exception) {
+                    throw guestEx
                 }
-            } else {
-                throw e
             }
         }
+
+        val domain = if (server.username.contains('\\')) {
+            server.username.substringBefore('\\')
+        } else if (server.username.contains('/')) {
+            server.username.substringBefore('/')
+        } else null
+        val actualUser = if (server.username.contains('\\')) {
+            server.username.substringAfter('\\')
+        } else if (server.username.contains('/')) {
+            server.username.substringAfter('/')
+        } else server.username
+
+        return connection.authenticate(
+            AuthenticationContext(actualUser, server.password.toCharArray(), domain ?: "")
+        )
     }
 
-    private fun enumerateSharesViaRpc(session: Session): List<String> {
+    private fun enumerateSharesViaRpc(session: Session): Pair<List<String>, Exception?> {
         return try {
             val transport = SMBTransportFactories.SRVSVC.getTransport(session)
             val serverService = ServerService(transport)
             val shares = serverService.shares0
-            shares.mapNotNull { info ->
+            val list = shares.mapNotNull { info ->
                 val name = info.netName?.trim() ?: ""
                 if (name.isNotBlank() &&
                     !name.equals("IPC$", ignoreCase = true) &&
@@ -153,8 +142,9 @@ class SmbClientManager @Inject constructor() {
                     name
                 } else null
             }
+            list to null
         } catch (e: Exception) {
-            emptyList()
+            emptyList<String>() to e
         }
     }
 
@@ -190,7 +180,7 @@ class SmbClientManager @Inject constructor() {
                     val activeSession = session
 
                     // 1. Try RPC NetShareEnum (Works for both Linux Samba and Windows)
-                    val rpcShares = enumerateSharesViaRpc(activeSession)
+                    val (rpcShares, rpcError) = enumerateSharesViaRpc(activeSession)
                     availableShares.addAll(rpcShares)
 
                     // 2. If user provided a username, test username as share name (Linux Samba [homes])
@@ -207,7 +197,7 @@ class SmbClientManager @Inject constructor() {
                         }
                     }
 
-                    // 3. If RPC found nothing or returned few, probe candidate list concurrently
+                    // 3. If RPC found nothing, probe common share names concurrently
                     if (availableShares.isEmpty()) {
                         val candidatesToTest = (if (server.username.isNotBlank()) listOf(server.username) else emptyList()) + commonShareCandidates
                         val tested = candidatesToTest.distinct().map { candidate ->
@@ -227,11 +217,15 @@ class SmbClientManager @Inject constructor() {
                         availableShares.addAll(tested)
                     }
 
-                    // 4. Fallback default entry points if server blocked enumeration
+                    // 4. Return an explicit error instead of fake hardcoded shares when enumeration fails
                     if (availableShares.isEmpty()) {
-                        listOf("share", "sambashare", "public", "shared", "data", "Users", "storage").forEach { fallback ->
-                            availableShares.add(fallback)
+                        val hint = if (server.anonymous) {
+                            "Guest login may be blocked or no shares are public. Tap Edit / Sign In to add credentials or a Share Name."
+                        } else {
+                            "No accessible SMB shares found on ${server.host}:${server.port}. Check Share Name or user permissions."
                         }
+                        val detail = rpcError?.localizedMessage?.let { " ($it)" } ?: ""
+                        return@withContext Result.failure(Exception("$hint$detail"))
                     }
 
                     val items = availableShares.map { name ->
@@ -295,6 +289,54 @@ class SmbClientManager @Inject constructor() {
                 try { connection?.close() } catch (ignored: Exception) {}
             }
         }
+
+    fun streamRange(
+        server: ServerConnection,
+        remotePath: String,
+        startOffset: Long,
+        length: Long,
+        outputStream: java.io.OutputStream
+    ) {
+        var connection: Connection? = null
+        var session: Session? = null
+        var share: DiskShare? = null
+        try {
+            connection = connectToHost(server)
+            session = authenticateSession(connection, server)
+            val (shareName, subPath) = resolveShareAndPath(server, remotePath)
+            if (shareName.isBlank()) throw IllegalArgumentException("Cannot stream root share folder")
+            share = session.connectShare(shareName) as DiskShare
+            share.openFile(
+                subPath,
+                EnumSet.of(AccessMask.GENERIC_READ),
+                null,
+                SMB2ShareAccess.ALL,
+                SMB2CreateDisposition.FILE_OPEN,
+                null
+            ).use { file ->
+                val buffer = ByteArray(64 * 1024)
+                var currentOffset = startOffset.coerceAtLeast(0L)
+                var remaining = length
+                while (remaining != 0L) {
+                    val toRead = if (remaining > 0L) {
+                        minOf(buffer.size.toLong(), remaining).toInt()
+                    } else {
+                        buffer.size
+                    }
+                    val bytesRead = file.read(buffer, currentOffset, 0, toRead)
+                    if (bytesRead <= 0) break
+                    outputStream.write(buffer, 0, bytesRead)
+                    currentOffset += bytesRead
+                    if (remaining > 0L) remaining -= bytesRead
+                }
+                outputStream.flush()
+            }
+        } finally {
+            try { share?.close() } catch (_: Exception) {}
+            try { session?.close() } catch (_: Exception) {}
+            try { connection?.close() } catch (_: Exception) {}
+        }
+    }
 
     suspend fun downloadFile(
         server: ServerConnection,

@@ -29,7 +29,9 @@ data class NetworkUiState(
     val isCreateFolderDialogOpen: Boolean = false,
     val itemToDelete: RemoteFileItem? = null,
     val itemToInspect: RemoteFileItem? = null,
-    val selectedFilterCategory: String = "ALL"
+    val selectedFilterCategory: String = "ALL",
+    val isGridView: Boolean = false,
+    val thumbnailPaths: Map<String, String> = emptyMap()
 ) {
     val activeTransfersCount: Int
         get() = transfers.count { it.status == TransferStatus.RUNNING || it.status == TransferStatus.QUEUED }

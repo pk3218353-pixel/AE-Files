@@ -1,6 +1,8 @@
 package com.aefiles.es.feature.localfiles.presentation.components
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,10 +32,8 @@ import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.PermMedia
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -43,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,18 +53,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import com.aefiles.es.core.data.model.FileCategory
 import com.aefiles.es.core.data.model.StorageItem
+import com.aefiles.es.core.ui.components.FileExtensionPill
+import com.aefiles.es.core.ui.components.FileTypeClassifier
+import com.aefiles.es.core.ui.components.VideoPlayOverlay
+import com.aefiles.es.core.ui.components.resolveFileVisualTokens
 import com.aefiles.es.core.ui.theme.LocalAeGlassTokens
 import java.io.File
 import java.text.SimpleDateFormat
@@ -110,16 +114,10 @@ fun StorageItemCard(
         if (isDark) Color.White.copy(alpha = 0.10f) else Color(0xFFDCE5F2)
     }
 
-    val isArchiveFile = !item.isDirectory && item.extension.lowercase() in listOf(
-        "zip", "tar", "gz", "tgz", "tar.gz", "7z", "rar", "bz2", "tbz2", "xz"
-    )
-
-    val isThumbnailSupported = !item.isDirectory && (
-        item.category == FileCategory.IMAGE ||
-        item.category == FileCategory.VIDEO ||
-        item.category == FileCategory.APK ||
-        item.extension.lowercase() in listOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "mp4", "mkv", "avi", "mov", "webm", "apk")
-    )
+    val isArchiveFile = !item.isDirectory && FileTypeClassifier.isArchive(item.extension, item.name)
+    val isVideoFile = !item.isDirectory && FileTypeClassifier.isVideo(item.extension, item.name)
+    val isApkFile = !item.isDirectory && item.extension.equals("apk", ignoreCase = true)
+    val isThumbnailSupported = FileTypeClassifier.supportsLocalThumbnail(item.isDirectory, item.extension, item.name)
 
     Surface(
         modifier = modifier
@@ -158,11 +156,12 @@ fun StorageItemCard(
 
             Box(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(13.dp))
                     .background(iconContainerBg),
                 contentAlignment = Alignment.Center
             ) {
+                val context = LocalContext.current
                 Icon(
                     imageVector = iconVector,
                     contentDescription = null,
@@ -170,11 +169,30 @@ fun StorageItemCard(
                     modifier = Modifier.size(22.dp)
                 )
 
-                if (isThumbnailSupported) {
+                if (isApkFile) {
+                    var apkBitmap by remember(item.path) { mutableStateOf<Bitmap?>(ApkIconLoader.getCached(item.path)) }
+                    LaunchedEffect(item.path) {
+                        if (apkBitmap == null) {
+                            apkBitmap = ApkIconLoader.loadIcon(context, item.path)
+                        }
+                    }
+                    apkBitmap?.let { bmp ->
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = item.name,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(4.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                        )
+                    }
+                } else if (isThumbnailSupported) {
                     var isImageLoaded by remember(item.path) { mutableStateOf(false) }
                     AsyncImage(
-                        model = ImageRequest.Builder(LocalContext.current)
+                        model = ImageRequest.Builder(context)
                             .data(File(item.path))
+                            .size(160)
                             .crossfade(true)
                             .build(),
                         contentDescription = item.name,
@@ -182,9 +200,12 @@ fun StorageItemCard(
                         onSuccess = { isImageLoaded = true },
                         modifier = Modifier
                             .fillMaxSize()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(13.dp))
                             .alpha(if (isImageLoaded) 1f else 0f)
                     )
+                    if (isVideoFile && isImageLoaded) {
+                        VideoPlayOverlay(size = 18.dp)
+                    }
                 }
             }
 
@@ -210,25 +231,10 @@ fun StorageItemCard(
                         modifier = Modifier.weight(1f, fill = false)
                     )
 
-                    val badge = item.badgeLabel
+                    val badge = item.badgeLabel ?: FileTypeClassifier.badgeLabel(item.isDirectory, item.extension, item.name)
                     if (badge != null && !item.isDirectory) {
                         Spacer(modifier = Modifier.width(6.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(iconTint.copy(alpha = 0.15f))
-                                .padding(horizontal = 5.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = badge,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace
-                                ),
-                                color = iconTint
-                            )
-                        }
+                        FileExtensionPill(label = badge, accentColor = iconTint)
                     } else if (item.isDirectory && (item.childrenCount ?: 0) > 0) {
                         Spacer(modifier = Modifier.width(6.dp))
                         Box(
@@ -396,46 +402,13 @@ fun StorageItemCard(
 }
 
 fun getItemVisualTokens(item: StorageItem, isDark: Boolean): Triple<ImageVector, Color, Color> {
-    if (item.isDirectory) {
-        return Triple(
-            Icons.Outlined.Folder,
-            if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7),
-            if (isDark) Color(0xFF0C4A6E).copy(alpha = 0.6f) else Color(0xFFE0F2FE)
-        )
-    }
-
-    return when (item.extension.lowercase()) {
-        "tar.gz", "tgz", "gz", "tar", "zip", "7z", "rar", "bz2", "tbz2" -> Triple(
-            Icons.Outlined.FolderZip,
-            if (isDark) Color(0xFF34D399) else Color(0xFF059669),
-            if (isDark) Color(0xFF064E3B).copy(alpha = 0.6f) else Color(0xFFD1FAE5)
-        )
-        "kt", "java", "py", "rs", "cpp", "c", "go", "js", "ts", "html", "css", "json", "xml", "sql" -> Triple(
-            Icons.Outlined.Code,
-            if (isDark) Color(0xFFA78BFA) else Color(0xFF7C3AED),
-            if (isDark) Color(0xFF3B1D66).copy(alpha = 0.6f) else Color(0xFFEDE9FE)
-        )
-        "kdbx", "key", "pem" -> Triple(
-            Icons.Outlined.Key,
-            if (isDark) Color(0xFFFBBF24) else Color(0xFFD97706),
-            if (isDark) Color(0xFF533104).copy(alpha = 0.6f) else Color(0xFFFEF3C7)
-        )
-        "sqlite", "db", "realm" -> Triple(
-            Icons.Outlined.Storage,
-            if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7),
-            if (isDark) Color(0xFF0C4A6E).copy(alpha = 0.6f) else Color(0xFFE0F2FE)
-        )
-        "svg", "png", "jpg", "jpeg", "webp", "gif", "bmp", "heic" -> Triple(
-            Icons.Outlined.PermMedia,
-            if (isDark) Color(0xFFF472B6) else Color(0xFFDB2777),
-            if (isDark) Color(0xFF500724).copy(alpha = 0.6f) else Color(0xFFFCE7F3)
-        )
-        else -> Triple(
-            Icons.AutoMirrored.Outlined.InsertDriveFile,
-            if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B),
-            if (isDark) Color(0xFF1E293B).copy(alpha = 0.6f) else Color(0xFFF1F5F9)
-        )
-    }
+    val tokens = resolveFileVisualTokens(
+        isDirectory = item.isDirectory,
+        extension = item.extension,
+        isDark = isDark,
+        name = item.name
+    )
+    return Triple(tokens.icon, tokens.tint, tokens.containerBackground)
 }
 
 fun formatShortDate(timestamp: Long): String {

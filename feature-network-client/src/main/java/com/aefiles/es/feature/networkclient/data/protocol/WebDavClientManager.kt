@@ -53,17 +53,32 @@ class WebDavClientManager @Inject constructor() {
                 val reqUrl = if (url.endsWith("/")) url else "$url/"
                 val resources: List<DavResource> = sardine.list(reqUrl, 1)
 
-                val cleanReq = reqUrl.substringAfter("://${server.host}:${server.port}").trimEnd('/')
+                val cleanReq = java.net.URLDecoder.decode(
+                    reqUrl.substringAfter("://${server.host}:${server.port}").trimEnd('/'),
+                    "UTF-8"
+                )
 
                 val items = resources
                     .filter { res ->
-                        val resPath = (res.path ?: "").trimEnd('/')
-                        resPath != cleanReq && res.name.isNotBlank()
+                        val rawPath = (res.path ?: "").trimEnd('/')
+                        val resPath = try {
+                            java.net.URLDecoder.decode(rawPath, "UTF-8")
+                        } catch (_: Exception) {
+                            rawPath
+                        }
+                        val derivedName = res.name.ifBlank { resPath.substringAfterLast('/') }
+                        resPath != cleanReq && derivedName.isNotBlank()
                     }
                     .map { res ->
                         val isDir = res.isDirectory
-                        val name = res.name.ifBlank { (res.path ?: "").trimEnd('/').substringAfterLast('/') }
-                        val fullPath = if (remotePath.isBlank() || remotePath == "/") "/$name" else "$remotePath/$name"
+                        val rawPath = (res.path ?: "").trimEnd('/')
+                        val decodedPath = try {
+                            java.net.URLDecoder.decode(rawPath, "UTF-8")
+                        } catch (_: Exception) {
+                            rawPath
+                        }
+                        val name = res.name.ifBlank { decodedPath.substringAfterLast('/') }
+                        val fullPath = if (remotePath.isBlank() || remotePath == "/") "/$name" else "${remotePath.trimEnd('/')}/$name"
                         val size = if (isDir) 0L else (res.contentLength ?: 0L)
                         val lastMod = res.modified?.time ?: 0L
 
@@ -85,6 +100,53 @@ class WebDavClientManager @Inject constructor() {
                 Result.failure(e)
             }
         }
+
+    fun streamRange(
+        server: ServerConnection,
+        remotePath: String,
+        startOffset: Long,
+        length: Long,
+        outputStream: java.io.OutputStream
+    ) {
+        val url = java.net.URL(buildUrl(server, remotePath))
+        val conn = url.openConnection() as java.net.HttpURLConnection
+        try {
+            conn.connectTimeout = 10_000
+            conn.readTimeout = 20_000
+            conn.requestMethod = "GET"
+            if (!server.anonymous && server.username.isNotBlank()) {
+                val creds = "${server.username}:${server.password}".toByteArray(Charsets.UTF_8)
+                val encoded = android.util.Base64.encodeToString(creds, android.util.Base64.NO_WRAP)
+                conn.setRequestProperty("Authorization", "Basic $encoded")
+            }
+            if (startOffset > 0L || length > 0L) {
+                val rangeValue = if (length > 0L) {
+                    "bytes=$startOffset-${startOffset + length - 1L}"
+                } else {
+                    "bytes=$startOffset-"
+                }
+                conn.setRequestProperty("Range", rangeValue)
+            }
+            conn.inputStream.use { input ->
+                val buffer = ByteArray(64 * 1024)
+                var remaining = length
+                while (remaining != 0L) {
+                    val toRead = if (remaining > 0L) {
+                        minOf(buffer.size.toLong(), remaining).toInt()
+                    } else {
+                        buffer.size
+                    }
+                    val bytesRead = input.read(buffer, 0, toRead)
+                    if (bytesRead == -1) break
+                    outputStream.write(buffer, 0, bytesRead)
+                    if (remaining > 0L) remaining -= bytesRead
+                }
+                outputStream.flush()
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }
 
     suspend fun downloadFile(
         server: ServerConnection,

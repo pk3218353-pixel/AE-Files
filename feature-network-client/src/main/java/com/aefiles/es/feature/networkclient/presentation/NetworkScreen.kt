@@ -8,6 +8,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,14 +27,19 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.FolderShared
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SyncAlt
@@ -64,25 +70,37 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.aefiles.es.core.ui.components.AeGlassCard
 import com.aefiles.es.core.ui.components.AeTopAppBar
 import com.aefiles.es.core.ui.components.EmptyStateView
+import com.aefiles.es.core.ui.components.FileTypeClassifier
 import com.aefiles.es.core.ui.components.TechBadge
+import com.aefiles.es.core.ui.components.resolveFileVisualTokens
 import com.aefiles.es.core.ui.theme.LocalAeGlassTokens
 import com.aefiles.es.feature.networkclient.domain.model.DiscoveredServer
 import com.aefiles.es.feature.networkclient.domain.model.RemoteFileItem
 import com.aefiles.es.feature.networkclient.domain.model.ServerConnection
 import com.aefiles.es.feature.networkclient.presentation.components.AddServerConnectionDialog
 import com.aefiles.es.feature.networkclient.presentation.components.DiscoveredServerCard
+import com.aefiles.es.feature.networkclient.presentation.components.RemoteGridItemCard
 import com.aefiles.es.feature.networkclient.presentation.components.RemoteItemCard
 import com.aefiles.es.feature.networkclient.presentation.components.ServerConnectionCard
 import com.aefiles.es.feature.networkclient.presentation.components.TransferQueueBottomSheet
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 enum class NetworkTabMode(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
     REMOTE_CLIENT("Remote Shares", Icons.Outlined.Hub),
@@ -92,6 +110,7 @@ enum class NetworkTabMode(val label: String, val icon: androidx.compose.ui.graph
 @Composable
 fun NetworkScreen(
     onDoubleBackExit: (() -> Unit)? = null,
+    onOpenRemoteMedia: ((uri: android.net.Uri, name: String, mimeType: String, size: Long, lastModified: Long) -> Unit)? = null,
     viewModel: NetworkViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -134,6 +153,8 @@ fun NetworkScreen(
             if (uiState.activeServer != null) {
                 RemoteExplorerTopBar(
                     server = uiState.activeServer!!,
+                    isGridView = uiState.isGridView,
+                    onToggleViewMode = viewModel::toggleViewMode,
                     onNavigateUp = viewModel::navigateUp,
                     onRefresh = { viewModel.loadRemoteDirectory(path = uiState.currentRemotePath) },
                     onCreateFolder = viewModel::openCreateFolderDialog,
@@ -229,13 +250,35 @@ fun NetworkScreen(
             contentAlignment = Alignment.TopCenter
         ) {
             if (uiState.activeServer != null) {
+                val streamIfSupported: (RemoteFileItem) -> Unit = { item ->
+                    val ext = FileTypeClassifier.normalizedExtension(item.extension, item.name)
+                    val isStreamable = !item.isDirectory && (
+                        FileTypeClassifier.isVideo(item.extension, item.name) ||
+                        FileTypeClassifier.isAudio(item.extension, item.name) ||
+                        FileTypeClassifier.isImage(item.extension, item.name) ||
+                        ext in FileTypeClassifier.CODE_EXTENSIONS ||
+                        ext in setOf("txt", "log", "md", "csv")
+                    )
+                    if (isStreamable && onOpenRemoteMedia != null) {
+                        val target = viewModel.createStreamTarget(item)
+                        if (target != null) {
+                            onOpenRemoteMedia(target.first, item.name, target.second, item.size, item.lastModified)
+                        } else {
+                            viewModel.onRemoteItemClick(item)
+                        }
+                    } else {
+                        viewModel.onRemoteItemClick(item)
+                    }
+                }
                 RemoteFileExplorerContent(
                     uiState = uiState,
-                    onItemClick = viewModel::onRemoteItemClick,
+                    onItemClick = streamIfSupported,
                     onDownload = viewModel::downloadRemoteItem,
                     onDelete = viewModel::openDeleteConfirm,
                     onInfo = viewModel::openInspect,
-                    onSegmentClick = { path -> viewModel.loadRemoteDirectory(path = path) }
+                    onRequestThumbnail = viewModel::requestThumbnail,
+                    onSegmentClick = { path -> viewModel.loadRemoteDirectory(path = path) },
+                    onEditServer = { uiState.activeServer?.let { viewModel.openAddConnectionDialog(it) } }
                 )
             } else {
                 when (selectedTabMode) {
@@ -346,6 +389,43 @@ fun NetworkScreen(
                     Text("Cancel")
                 }
             }
+        )
+    }
+
+    if (uiState.itemToInspect != null) {
+        val inspectItem = uiState.itemToInspect!!
+        val thumbFile = uiState.thumbnailPaths[inspectItem.id]?.let { File(it) }
+        val isImage = FileTypeClassifier.supportsRemoteImageThumbnail(inspectItem.isDirectory, inspectItem.extension, inspectItem.name)
+        LaunchedEffect(inspectItem.id, thumbFile) {
+            if (isImage && thumbFile == null) {
+                viewModel.requestThumbnail(inspectItem)
+            }
+        }
+        val inspectExt = FileTypeClassifier.normalizedExtension(inspectItem.extension, inspectItem.name)
+        val canStreamInspect = !inspectItem.isDirectory && onOpenRemoteMedia != null && (
+            FileTypeClassifier.isVideo(inspectItem.extension, inspectItem.name) ||
+            FileTypeClassifier.isAudio(inspectItem.extension, inspectItem.name) ||
+            FileTypeClassifier.isImage(inspectItem.extension, inspectItem.name) ||
+            inspectExt in FileTypeClassifier.CODE_EXTENSIONS ||
+            inspectExt in setOf("txt", "log", "md", "csv")
+        )
+        RemoteFileInspectDialog(
+            item = inspectItem,
+            thumbnailFile = thumbFile,
+            onStreamOpen = if (canStreamInspect) {
+                {
+                    viewModel.closeInspect()
+                    val target = viewModel.createStreamTarget(inspectItem)
+                    if (target != null) {
+                        onOpenRemoteMedia?.invoke(target.first, inspectItem.name, target.second, inspectItem.size, inspectItem.lastModified)
+                    }
+                }
+            } else null,
+            onDownload = {
+                viewModel.closeInspect()
+                viewModel.downloadRemoteItem(inspectItem)
+            },
+            onDismiss = viewModel::closeInspect
         )
     }
 
@@ -557,7 +637,9 @@ private fun RemoteFileExplorerContent(
     onDownload: (RemoteFileItem) -> Unit,
     onDelete: (RemoteFileItem) -> Unit,
     onInfo: (RemoteFileItem) -> Unit,
-    onSegmentClick: (String) -> Unit
+    onRequestThumbnail: (RemoteFileItem) -> Unit,
+    onSegmentClick: (String) -> Unit,
+    onEditServer: () -> Unit
 ) {
     val isDark = LocalAeGlassTokens.current.isDark
 
@@ -569,7 +651,7 @@ private fun RemoteFileExplorerContent(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Path Segment Breadcrumb Bar
+        // Path Segment Breadcrumb Bar (horizontally scrollable for deep paths)
         item(key = "remote_breadcrumbs") {
             AeGlassCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -578,6 +660,7 @@ private fun RemoteFileExplorerContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -601,6 +684,7 @@ private fun RemoteFileExplorerContent(
                             color = if (isLast) {
                                 if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
                             } else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
                             modifier = Modifier.clickable { onSegmentClick(path) }
                         )
                         if (!isLast) {
@@ -630,14 +714,42 @@ private fun RemoteFileExplorerContent(
                 )
             }
 
-            items(items = uiState.directories, key = { it.id }) { dir ->
-                RemoteItemCard(
-                    item = dir,
-                    onClick = { onItemClick(dir) },
-                    onDownload = { onDownload(dir) },
-                    onDelete = { onDelete(dir) },
-                    onInfo = { onInfo(dir) }
-                )
+            if (uiState.isGridView) {
+                items(
+                    items = uiState.directories.chunked(2),
+                    key = { row -> "dir_row_" + row.joinToString("_") { it.id } }
+                ) { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        rowItems.forEach { dir ->
+                            RemoteGridItemCard(
+                                item = dir,
+                                thumbnailFile = null,
+                                onRequestThumbnail = {},
+                                onClick = { onItemClick(dir) },
+                                onDownload = { onDownload(dir) },
+                                onDelete = { onDelete(dir) },
+                                onInfo = { onInfo(dir) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (rowItems.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            } else {
+                items(items = uiState.directories, key = { it.id }) { dir ->
+                    RemoteItemCard(
+                        item = dir,
+                        onClick = { onItemClick(dir) },
+                        onDownload = { onDownload(dir) },
+                        onDelete = { onDelete(dir) },
+                        onInfo = { onInfo(dir) }
+                    )
+                }
             }
         }
 
@@ -656,18 +768,106 @@ private fun RemoteFileExplorerContent(
                 )
             }
 
-            items(items = uiState.files, key = { it.id }) { file ->
-                RemoteItemCard(
-                    item = file,
-                    onClick = { onItemClick(file) },
-                    onDownload = { onDownload(file) },
-                    onDelete = { onDelete(file) },
-                    onInfo = { onInfo(file) }
-                )
+            if (uiState.isGridView) {
+                items(
+                    items = uiState.files.chunked(2),
+                    key = { row -> "file_row_" + row.joinToString("_") { it.id } }
+                ) { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        rowItems.forEach { file ->
+                            val thumbFile = uiState.thumbnailPaths[file.id]?.let { File(it) }
+                            RemoteGridItemCard(
+                                item = file,
+                                thumbnailFile = thumbFile,
+                                onRequestThumbnail = { onRequestThumbnail(file) },
+                                onClick = { onItemClick(file) },
+                                onDownload = { onDownload(file) },
+                                onDelete = { onDelete(file) },
+                                onInfo = { onInfo(file) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (rowItems.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            } else {
+                items(items = uiState.files, key = { it.id }) { file ->
+                    val thumbFile = uiState.thumbnailPaths[file.id]?.let { File(it) }
+                    RemoteItemCard(
+                        item = file,
+                        thumbnailFile = thumbFile,
+                        onRequestThumbnail = { onRequestThumbnail(file) },
+                        onClick = { onItemClick(file) },
+                        onDownload = { onDownload(file) },
+                        onDelete = { onDelete(file) },
+                        onInfo = { onInfo(file) }
+                    )
+                }
             }
         }
 
-        if (!uiState.isLoading && uiState.directories.isEmpty() && uiState.files.isEmpty()) {
+        val error = uiState.errorMessage
+        if (!uiState.isLoading && error != null) {
+            item(key = "remote_error") {
+                AeGlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 16.dp),
+                    shape = RoundedCornerShape(18.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ErrorOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(34.dp)
+                        )
+                        Text(
+                            text = "Could not load remote folder",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp
+                            )
+                        )
+                        Text(
+                            text = error,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onEditServer,
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text("Edit / Sign In", fontSize = 12.sp)
+                            }
+                            Button(
+                                onClick = { onSegmentClick(uiState.currentRemotePath) },
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text("Retry", fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (!uiState.isLoading && uiState.directories.isEmpty() && uiState.files.isEmpty()) {
             item(key = "remote_empty") {
                 EmptyStateView(
                     title = "Remote Folder is Empty",
@@ -682,8 +882,98 @@ private fun RemoteFileExplorerContent(
 }
 
 @Composable
+private fun RemoteFileInspectDialog(
+    item: RemoteFileItem,
+    thumbnailFile: File?,
+    onStreamOpen: (() -> Unit)? = null,
+    onDownload: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val isDark = LocalAeGlassTokens.current.isDark
+    val tokens = resolveFileVisualTokens(
+        isDirectory = item.isDirectory,
+        extension = item.extension,
+        isDark = isDark,
+        name = item.name
+    )
+    val sdf = SimpleDateFormat("MMM d, yyyy HH:mm", Locale.getDefault())
+    val modifiedText = if (item.lastModified > 0) sdf.format(Date(item.lastModified)) else "Unknown"
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = item.name,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(if (thumbnailFile != null) 200.dp else 96.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(tokens.containerBackground),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (thumbnailFile != null) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(LocalContext.current)
+                                .data(thumbnailFile)
+                                .crossfade(true)
+                                .build(),
+                            contentDescription = item.name,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Icon(
+                            imageVector = tokens.icon,
+                            contentDescription = null,
+                            tint = tokens.tint,
+                            modifier = Modifier.size(44.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = "Size: ${item.formattedSize}\nModified: $modifiedText\nPath: ${item.path}",
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            if (!item.isDirectory) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (onStreamOpen != null) {
+                        OutlinedButton(onClick = onStreamOpen) {
+                            Text("Open")
+                        }
+                    }
+                    Button(onClick = onDownload) {
+                        Icon(Icons.Outlined.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Download")
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close")
+            }
+        }
+    )
+}
+
+@Composable
 private fun RemoteExplorerTopBar(
     server: ServerConnection,
+    isGridView: Boolean,
+    onToggleViewMode: () -> Unit,
     onNavigateUp: () -> Unit,
     onRefresh: () -> Unit,
     onCreateFolder: () -> Unit,
@@ -700,7 +990,10 @@ private fun RemoteExplorerTopBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
             IconButton(onClick = onNavigateUp, modifier = Modifier.size(36.dp)) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -711,14 +1004,17 @@ private fun RemoteExplorerTopBar(
 
             Spacer(modifier = Modifier.width(6.dp))
 
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = server.name,
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
                             fontSize = 16.sp
-                        )
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     TechBadge(
@@ -728,14 +1024,29 @@ private fun RemoteExplorerTopBar(
                     )
                 }
                 Text(
-                    text = server.host,
+                    text = buildString {
+                        append("${server.host}:${server.port}")
+                        if (server.shareName.isNotBlank()) {
+                            append(" • /${server.shareName.trim('/')}")
+                        }
+                    },
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, fontFamily = FontFamily.Monospace),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onToggleViewMode, modifier = Modifier.size(34.dp)) {
+                Icon(
+                    imageVector = if (isGridView) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView,
+                    contentDescription = if (isGridView) "List View" else "Grid View",
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
             IconButton(onClick = onCreateFolder, modifier = Modifier.size(34.dp)) {
                 Icon(Icons.Outlined.CreateNewFolder, contentDescription = "New Folder", modifier = Modifier.size(20.dp))
             }

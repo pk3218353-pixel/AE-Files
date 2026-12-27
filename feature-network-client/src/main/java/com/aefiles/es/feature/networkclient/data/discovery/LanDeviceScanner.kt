@@ -49,7 +49,7 @@ class LanDeviceScanner @Inject constructor() {
                     async {
                         probeHost(targetIp, isSelf = targetIp == primaryIp)
                     }
-                }.awaitAll().filterNotNull()
+                }.awaitAll().flatten()
             }
 
             if (batchResults.isNotEmpty()) {
@@ -63,7 +63,7 @@ class LanDeviceScanner @Inject constructor() {
         emit(ScanProgress.Completed(discoveredList.toList(), "Discovered " + discoveredList.size + " service(s) on " + subnetBase + "*"))
     }.flowOn(Dispatchers.IO)
 
-    private fun probeHost(ip: String, isSelf: Boolean): DiscoveredServer? {
+    private fun probeHost(ip: String, isSelf: Boolean): List<DiscoveredServer> {
         val portsToProbe = listOf(
             Triple(445, NetworkProtocol.SMB, "Windows SMB / Samba (Port 445)"),
             Triple(139, NetworkProtocol.SMB, "NetBIOS SMB (Port 139)"),
@@ -73,44 +73,53 @@ class LanDeviceScanner @Inject constructor() {
             Triple(22, NetworkProtocol.SFTP, "SSH / SFTP (Port 22)")
         )
 
-        for ((port, protocol, serviceDesc) in portsToProbe) {
-            if (isPortOpen(ip, port, timeoutMs = 350)) {
-                val hostName = try {
-                    val addr = InetAddress.getByName(ip)
-                    val canonical = addr.canonicalHostName
-                    if (!canonical.equals(ip, ignoreCase = true) && canonical.isNotBlank()) {
-                        canonical.substringBefore(".")
-                    } else {
-                        val h = addr.hostName
-                        if (!h.equals(ip, ignoreCase = true) && h.isNotBlank()) h else ip
-                    }
-                } catch (e: Exception) {
-                    ip
-                }
-
-                val displayName = if (hostName != ip) {
-                    hostName
-                } else {
-                    when (protocol) {
-                        NetworkProtocol.SMB -> "SMB Host ($ip)"
-                        NetworkProtocol.FTP -> "FTP Host ($ip)"
-                        NetworkProtocol.WEBDAV -> "WebDAV Host ($ip)"
-                        NetworkProtocol.SFTP -> "SFTP / SSH Host ($ip)"
-                    }
-                }
-
-                return DiscoveredServer(
-                    id = "disc_" + ip.replace('.', '_') + "_" + port,
-                    host = ip,
-                    name = displayName,
-                    protocol = protocol,
-                    port = port,
-                    serviceDescription = serviceDesc,
-                    isReachable = true
-                )
-            }
+        val openServices = portsToProbe.filter { (port, _, _) ->
+            isPortOpen(ip, port, timeoutMs = 350)
         }
-        return null
+        if (openServices.isEmpty()) return emptyList()
+
+        // Prefer SMB port 445 over legacy NetBIOS port 139 when both are open on the same host.
+        val filteredServices = if (openServices.any { it.first == 445 }) {
+            openServices.filterNot { it.first == 139 }
+        } else {
+            openServices
+        }
+
+        val hostName = try {
+            val addr = InetAddress.getByName(ip)
+            val canonical = addr.canonicalHostName
+            if (!canonical.equals(ip, ignoreCase = true) && canonical.isNotBlank()) {
+                canonical.substringBefore(".")
+            } else {
+                val h = addr.hostName
+                if (!h.equals(ip, ignoreCase = true) && h.isNotBlank()) h else ip
+            }
+        } catch (e: Exception) {
+            ip
+        }
+
+        return filteredServices.map { (port, protocol, serviceDesc) ->
+            val displayName = if (hostName != ip) {
+                hostName
+            } else {
+                when (protocol) {
+                    NetworkProtocol.SMB -> "SMB Host ($ip)"
+                    NetworkProtocol.FTP -> "FTP Host ($ip)"
+                    NetworkProtocol.WEBDAV -> "WebDAV Host ($ip)"
+                    NetworkProtocol.SFTP -> "SFTP / SSH Host ($ip)"
+                }
+            }
+
+            DiscoveredServer(
+                id = "disc_" + ip.replace('.', '_') + "_" + port,
+                host = ip,
+                name = displayName,
+                protocol = protocol,
+                port = port,
+                serviceDescription = serviceDesc,
+                isReachable = true
+            )
+        }
     }
 
     private fun isPortOpen(ip: String, port: Int, timeoutMs: Int): Boolean {
@@ -125,16 +134,17 @@ class LanDeviceScanner @Inject constructor() {
     }
 
     fun getLocalIpAddresses(): List<String> {
-        val result = mutableListOf<String>()
+        val result = mutableListOf<Pair<Boolean, String>>()
         try {
             val interfaces = NetworkInterface.getNetworkInterfaces() ?: return emptyList()
             for (intf in interfaces) {
                 if (intf.isLoopback || !intf.isUp) continue
+                val isWifi = intf.name.startsWith("wlan", ignoreCase = true)
                 for (addr in intf.inetAddresses) {
                     if (addr is Inet4Address && !addr.isLoopbackAddress) {
                         val host = addr.hostAddress
                         if (host != null && (host.startsWith("192.168.") || host.startsWith("10.") || host.startsWith("172."))) {
-                            result.add(host)
+                            result.add(isWifi to host)
                         }
                     }
                 }
@@ -142,6 +152,6 @@ class LanDeviceScanner @Inject constructor() {
         } catch (e: Exception) {
             // Ignore
         }
-        return result
+        return result.sortedByDescending { it.first }.map { it.second }.distinct()
     }
 }

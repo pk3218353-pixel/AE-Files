@@ -20,6 +20,7 @@ class FtpClientManager @Inject constructor() {
 
     private fun connect(server: ServerConnection): FTPClient {
         val ftp = FTPClient()
+        ftp.controlEncoding = "UTF-8"
         ftp.setDefaultTimeout(8000)
         ftp.setConnectTimeout(8000)
         ftp.setDataTimeout(Duration.ofMillis(15000))
@@ -63,7 +64,18 @@ class FtpClientManager @Inject constructor() {
             try {
                 ftp = connect(server)
                 val cleanPath = if (remotePath.isBlank()) "/" else remotePath
-                val files = ftp.listFiles(cleanPath)
+                val rawFiles = if (cleanPath == "/") {
+                    val listed = ftp.listFiles()
+                    if (listed.isNullOrEmpty()) ftp.listFiles("/") else listed
+                } else {
+                    val listed = ftp.listFiles(cleanPath)
+                    if (listed.isNullOrEmpty() && ftp.changeWorkingDirectory(cleanPath)) {
+                        ftp.listFiles()
+                    } else {
+                        listed
+                    }
+                }
+                val files = rawFiles ?: emptyArray()
 
                 val items = files
                     .filter { it.name != "." && it.name != ".." }
@@ -94,6 +106,42 @@ class FtpClientManager @Inject constructor() {
                 try { ftp?.disconnect() } catch (ignored: Exception) {}
             }
         }
+
+    fun streamRange(
+        server: ServerConnection,
+        remotePath: String,
+        startOffset: Long,
+        length: Long,
+        outputStream: java.io.OutputStream
+    ) {
+        var ftp: FTPClient? = null
+        try {
+            ftp = connect(server)
+            if (startOffset > 0L) {
+                ftp.restartOffset = startOffset
+            }
+            val inputStream = ftp.retrieveFileStream(remotePath)
+                ?: throw Exception("Could not stream remote file '$remotePath'")
+            inputStream.use { input ->
+                val buffer = ByteArray(64 * 1024)
+                var remaining = length
+                while (remaining != 0L) {
+                    val toRead = if (remaining > 0L) {
+                        minOf(buffer.size.toLong(), remaining).toInt()
+                    } else {
+                        buffer.size
+                    }
+                    val bytesRead = input.read(buffer, 0, toRead)
+                    if (bytesRead == -1) break
+                    outputStream.write(buffer, 0, bytesRead)
+                    if (remaining > 0L) remaining -= bytesRead
+                }
+                outputStream.flush()
+            }
+        } finally {
+            try { ftp?.disconnect() } catch (_: Exception) {}
+        }
+    }
 
     suspend fun downloadFile(
         server: ServerConnection,

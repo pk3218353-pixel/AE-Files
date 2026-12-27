@@ -1,6 +1,8 @@
 package com.aefiles.es.feature.localfiles.presentation.components
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -54,8 +58,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import com.aefiles.es.core.data.model.FileCategory
 import com.aefiles.es.core.data.model.StorageItem
+import com.aefiles.es.core.ui.components.FileExtensionPill
+import com.aefiles.es.core.ui.components.FileTypeClassifier
+import com.aefiles.es.core.ui.components.VideoPlayOverlay
 import com.aefiles.es.core.ui.theme.LocalAeGlassTokens
 import java.io.File
 
@@ -99,16 +105,11 @@ fun StorageGridItemCard(
         if (isDark) Color.White.copy(alpha = 0.10f) else Color(0xFFDCE5F2)
     }
 
-    val isArchiveFile = !item.isDirectory && item.extension.lowercase() in listOf(
-        "zip", "tar", "gz", "tgz", "tar.gz", "7z", "rar", "bz2", "tbz2", "xz"
-    )
-
-    val isThumbnailSupported = !item.isDirectory && (
-        item.category == FileCategory.IMAGE ||
-        item.category == FileCategory.VIDEO ||
-        item.category == FileCategory.APK ||
-        item.extension.lowercase() in listOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "mp4", "mkv", "avi", "mov", "webm", "apk")
-    )
+    val isArchiveFile = !item.isDirectory && FileTypeClassifier.isArchive(item.extension, item.name)
+    val isVideoFile = !item.isDirectory && FileTypeClassifier.isVideo(item.extension, item.name)
+    val isApkFile = !item.isDirectory && item.extension.equals("apk", ignoreCase = true)
+    val isThumbnailSupported = FileTypeClassifier.supportsLocalThumbnail(item.isDirectory, item.extension, item.name)
+    val extBadge = FileTypeClassifier.badgeLabel(item.isDirectory, item.extension, item.name)
 
     Surface(
         modifier = modifier
@@ -131,23 +132,42 @@ fun StorageGridItemCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(104.dp)
+                    .height(108.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(if (item.isDirectory) iconContainerBg else if (isDark) Color(0xFF0E1626) else Color(0xFFF1F5FB)),
+                    .background(if (item.isDirectory) iconContainerBg else iconContainerBg.copy(alpha = if (isDark) 0.45f else 0.7f)),
                 contentAlignment = Alignment.Center
             ) {
+                val context = LocalContext.current
                 Icon(
                     imageVector = iconVector,
                     contentDescription = null,
                     tint = iconTint,
-                    modifier = Modifier.size(42.dp)
+                    modifier = Modifier.size(40.dp)
                 )
 
-                if (isThumbnailSupported) {
+                if (isApkFile) {
+                    var apkBitmap by remember(item.path) { mutableStateOf<Bitmap?>(ApkIconLoader.getCached(item.path)) }
+                    LaunchedEffect(item.path) {
+                        if (apkBitmap == null) {
+                            apkBitmap = ApkIconLoader.loadIcon(context, item.path)
+                        }
+                    }
+                    apkBitmap?.let { bmp ->
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = item.name,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                        )
+                    }
+                } else if (isThumbnailSupported) {
                     var isImageLoaded by remember(item.path) { mutableStateOf(false) }
                     AsyncImage(
-                        model = ImageRequest.Builder(LocalContext.current)
+                        model = ImageRequest.Builder(context)
                             .data(File(item.path))
+                            .size(320)
                             .crossfade(true)
                             .build(),
                         contentDescription = item.name,
@@ -156,6 +176,33 @@ fun StorageGridItemCard(
                         modifier = Modifier
                             .fillMaxSize()
                             .alpha(if (isImageLoaded) 1f else 0f)
+                    )
+                    if (isVideoFile && isImageLoaded) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.22f))
+                        )
+                        VideoPlayOverlay(size = 34.dp)
+                    }
+                }
+
+                if (extBadge != null) {
+                    FileExtensionPill(
+                        label = extBadge,
+                        accentColor = if (isVideoFile || FileTypeClassifier.isImage(item.extension, item.name)) Color.White else iconTint,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(6.dp)
+                            .then(
+                                if (isVideoFile || FileTypeClassifier.isImage(item.extension, item.name)) {
+                                    Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color.Black.copy(alpha = 0.50f))
+                                } else {
+                                    Modifier
+                                }
+                            )
                     )
                 }
 

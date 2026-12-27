@@ -153,6 +153,10 @@ dependencies {
     ksp(libs.hilt.compiler)
     implementation(libs.hilt.navigation.compose)
 
+    // Image & video thumbnail decoding
+    implementation(libs.coil.compose)
+    implementation(libs.coil.video)
+
     // Testing & Debug
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)

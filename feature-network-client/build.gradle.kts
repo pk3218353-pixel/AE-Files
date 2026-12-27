@@ -84,6 +84,8 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
 
+    implementation(libs.coil.compose)
+
     // Network protocols
     implementation(libs.smbj)
     implementation(libs.dcerpc)

@@ -97,6 +97,42 @@ class SftpClientManager @Inject constructor(
             }
         }
 
+    fun streamRange(
+        server: ServerConnection,
+        remotePath: String,
+        startOffset: Long,
+        length: Long,
+        outputStream: java.io.OutputStream
+    ) {
+        var ssh: SSHClient? = null
+        try {
+            ssh = connectAndAuth(server)
+            ssh.newSFTPClient().use { sftp ->
+                val resolved = resolveRemotePath(server.basePath, remotePath)
+                sftp.open(resolved, EnumSet.of(OpenMode.READ)).use { remoteFile ->
+                    val buffer = ByteArray(64 * 1024)
+                    var currentOffset = startOffset.coerceAtLeast(0L)
+                    var remaining = length
+                    while (remaining != 0L) {
+                        val toRead = if (remaining > 0L) {
+                            minOf(buffer.size.toLong(), remaining).toInt()
+                        } else {
+                            buffer.size
+                        }
+                        val bytesRead = remoteFile.read(currentOffset, buffer, 0, toRead)
+                        if (bytesRead <= 0) break
+                        outputStream.write(buffer, 0, bytesRead)
+                        currentOffset += bytesRead
+                        if (remaining > 0L) remaining -= bytesRead
+                    }
+                    outputStream.flush()
+                }
+            }
+        } finally {
+            try { ssh?.disconnect() } catch (_: Exception) {}
+        }
+    }
+
     suspend fun downloadFile(
         server: ServerConnection,
         remotePath: String,

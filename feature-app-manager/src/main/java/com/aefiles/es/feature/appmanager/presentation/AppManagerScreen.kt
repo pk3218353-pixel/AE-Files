@@ -117,10 +117,11 @@ fun AppManagerScreen(
     var splitWarningApp by remember { mutableStateOf<AppInfoItem?>(null) }
     var splitWarningIsShare by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = uiState.isSearching || uiState.isMultiSelectMode) {
+    BackHandler(enabled = true) {
         when {
             uiState.isSearching -> viewModel.closeSearch()
             uiState.isMultiSelectMode -> viewModel.clearSelection()
+            else -> onBack()
         }
     }
 

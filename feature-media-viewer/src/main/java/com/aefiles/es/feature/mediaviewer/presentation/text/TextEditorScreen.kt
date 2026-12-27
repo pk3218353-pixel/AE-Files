@@ -104,12 +104,32 @@ fun TextEditorScreen(
                 TextFileHelper.readTextSafely(targetFile)
             } else {
                 try {
-                    val streamText = context.contentResolver.openInputStream(mediaItem.uri)?.use { input ->
+                    val inputStream = if (mediaItem.uri.scheme == "http" || mediaItem.uri.scheme == "https") {
+                        java.net.URL(mediaItem.uri.toString()).openStream()
+                    } else {
+                        context.contentResolver.openInputStream(mediaItem.uri)
+                    }
+                    val streamText = inputStream?.use { input ->
                         val max = TextFileHelper.MAX_EDITABLE_BYTES.toInt()
-                        val bytes = input.readBytes()
-                        val truncated = bytes.size > max
-                        val slice = if (truncated) bytes.copyOf(max) else bytes
-                        Triple(String(slice, Charsets.UTF_8), truncated, bytes.size.toLong())
+                        val buf = java.io.ByteArrayOutputStream()
+                        val chunk = ByteArray(16 * 1024)
+                        var total = 0
+                        var truncated = false
+                        while (true) {
+                            val read = input.read(chunk)
+                            if (read <= 0) break
+                            val remaining = (max - total).coerceAtLeast(0)
+                            if (read > remaining) {
+                                if (remaining > 0) buf.write(chunk, 0, remaining)
+                                total += read
+                                truncated = true
+                                break
+                            } else {
+                                buf.write(chunk, 0, read)
+                                total += read
+                            }
+                        }
+                        Triple(buf.toString(Charsets.UTF_8.name()), truncated, total.toLong())
                     } ?: return@withContext Result.failure(IllegalStateException("Cannot open file stream"))
                     val lines = if (streamText.first.isEmpty()) 1 else streamText.first.count { it == '\n' } + 1
                     Result.success(

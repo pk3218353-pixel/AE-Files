@@ -1,9 +1,12 @@
 package com.aefiles.es.feature.networkclient.presentation
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.aefiles.es.feature.networkclient.data.cache.RemoteThumbnailManager
 import com.aefiles.es.feature.networkclient.data.discovery.LanDeviceScanner
 import com.aefiles.es.feature.networkclient.data.discovery.ScanProgress
+import com.aefiles.es.feature.networkclient.data.stream.RemoteStreamServer
 import com.aefiles.es.feature.networkclient.domain.model.DiscoveredServer
 import com.aefiles.es.feature.networkclient.domain.model.NetworkProtocol
 import com.aefiles.es.feature.networkclient.domain.model.RemoteFileItem
@@ -22,7 +25,9 @@ import javax.inject.Inject
 @HiltViewModel
 class NetworkViewModel @Inject constructor(
     private val repository: NetworkRepository,
-    private val lanScanner: LanDeviceScanner
+    private val lanScanner: LanDeviceScanner,
+    private val thumbnailManager: RemoteThumbnailManager,
+    private val streamServer: RemoteStreamServer
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(NetworkUiState())
@@ -187,9 +192,35 @@ class NetworkViewModel @Inject constructor(
             it.copy(
                 activeServer = null,
                 remoteFiles = emptyList(),
+                thumbnailPaths = emptyMap(),
                 currentRemotePath = "/",
                 pathSegments = listOf("Root" to "/")
             )
+        }
+    }
+
+    fun toggleViewMode() {
+        _uiState.update { it.copy(isGridView = !it.isGridView) }
+    }
+
+    fun requestThumbnail(item: RemoteFileItem) {
+        val server = _uiState.value.activeServer ?: return
+        if (_uiState.value.thumbnailPaths.containsKey(item.id)) return
+
+        thumbnailManager.getCachedThumbnail(server, item)?.let { cached ->
+            _uiState.update { state ->
+                state.copy(thumbnailPaths = state.thumbnailPaths + (item.id to cached.absolutePath))
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            val fetched = thumbnailManager.getOrFetchThumbnail(server, item) ?: return@launch
+            // Guard against stale responses after switching servers.
+            if (_uiState.value.activeServer?.id != server.id) return@launch
+            _uiState.update { state ->
+                state.copy(thumbnailPaths = state.thumbnailPaths + (item.id to fetched.absolutePath))
+            }
         }
     }
 
@@ -206,22 +237,40 @@ class NetworkViewModel @Inject constructor(
             if (res.isSuccess) {
                 val files = res.getOrDefault(emptyList())
                 val segments = buildPathSegments(path)
+                val cachedThumbs = buildMap {
+                    for (file in files) {
+                        val cached = thumbnailManager.getCachedThumbnail(server, file)
+                        if (cached != null) put(file.id, cached.absolutePath)
+                    }
+                }
                 _uiState.update {
                     it.copy(
                         isLoading = false,
                         remoteFiles = files,
-                        pathSegments = segments
+                        pathSegments = segments,
+                        thumbnailPaths = cachedThumbs,
+                        errorMessage = null
                     )
                 }
             } else {
                 _uiState.update {
                     it.copy(
                         isLoading = false,
+                        remoteFiles = emptyList(),
+                        pathSegments = buildPathSegments(path),
                         errorMessage = res.exceptionOrNull()?.message ?: "Failed to list remote folder"
                     )
                 }
             }
         }
+    }
+
+    fun createStreamTarget(item: RemoteFileItem): Pair<Uri, String>? {
+        val server = _uiState.value.activeServer ?: return null
+        if (item.isDirectory) return null
+        val mime = RemoteStreamServer.guessMimeType(item.name)
+        val url = streamServer.registerStream(server, item, mime)
+        return Uri.parse(url) to mime
     }
 
     fun onRemoteItemClick(item: RemoteFileItem) {

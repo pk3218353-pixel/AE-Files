@@ -102,27 +102,36 @@ fun MainScreen(
         }
     }
 
+    val openRemoteMedia: (Uri, String, String, Long, Long) -> Unit = { uri, name, mimeType, size, lastModified ->
+        val mediaType = when {
+            mimeType.startsWith("image/") -> MediaType.IMAGE
+            mimeType.startsWith("video/") -> MediaType.VIDEO
+            mimeType.startsWith("audio/") -> MediaType.AUDIO
+            mimeType.startsWith("text/") || TextFileHelper.isTextFile(name) -> MediaType.TEXT
+            else -> MediaType.OTHER
+        }
+        activeViewerMedia = MediaItem(
+            uri = uri,
+            name = name,
+            path = null,
+            mediaType = mediaType,
+            mimeType = mimeType,
+            size = size,
+            lastModified = lastModified
+        )
+    }
+
     val isOverlayActive = activeArchiveFile != null ||
             activeViewerMedia != null ||
             showStorageAnalyzer ||
             showAppManager
 
-    // Top-level back handler for tabs and overlays
-    BackHandler(enabled = true) {
-        when {
-            activeViewerMedia != null -> {
-                activeViewerMedia = null
-                onClearInitialMedia()
-            }
-            activeArchiveFile != null -> activeArchiveFile = null
-            showStorageAnalyzer -> showStorageAnalyzer = false
-            showAppManager -> showAppManager = false
-            currentTab != MainTab.FILES -> {
-                currentTab = MainTab.FILES
-            }
-            else -> {
-                handleDoubleBackExit()
-            }
+    // Top-level back handler for tabs (overlays override this below MainTab content)
+    BackHandler(enabled = !isOverlayActive) {
+        if (currentTab != MainTab.FILES) {
+            currentTab = MainTab.FILES
+        } else {
+            handleDoubleBackExit()
         }
     }
 
@@ -179,7 +188,8 @@ fun MainScreen(
                     secondaryPane = { paneModifier ->
                         Box(modifier = paneModifier) {
                             NetworkScreen(
-                                onDoubleBackExit = handleDoubleBackExit
+                                onDoubleBackExit = handleDoubleBackExit,
+                                onOpenRemoteMedia = openRemoteMedia
                             )
                         }
                     },
@@ -187,7 +197,8 @@ fun MainScreen(
                     secondaryPaneWeight = 1.0f
                 )
                 MainTab.NETWORK -> NetworkScreen(
-                    onDoubleBackExit = handleDoubleBackExit
+                    onDoubleBackExit = handleDoubleBackExit,
+                    onOpenRemoteMedia = openRemoteMedia
                 )
                 MainTab.SETTINGS -> SettingsScreen()
             }
@@ -326,6 +337,19 @@ fun MainScreen(
                         }
                     }
                 }
+            }
+        }
+
+        // Overlay back handler placed after MainTab so it takes precedence over LocalFiles/Network handlers
+        BackHandler(enabled = isOverlayActive) {
+            when {
+                activeViewerMedia != null -> {
+                    activeViewerMedia = null
+                    onClearInitialMedia()
+                }
+                activeArchiveFile != null -> activeArchiveFile = null
+                showStorageAnalyzer -> showStorageAnalyzer = false
+                showAppManager -> showAppManager = false
             }
         }
 
