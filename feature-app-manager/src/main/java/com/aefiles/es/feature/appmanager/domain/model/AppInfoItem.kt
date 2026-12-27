@@ -60,6 +60,7 @@ data class ApkExportProgress(
     val currentAppName: String = "",
     val processedCount: Int = 0,
     val totalCount: Int = 0,
+    val failedCount: Int = 0,
     val isCompleted: Boolean = false,
     val exportedFiles: List<File> = emptyList(),
     val error: String? = null

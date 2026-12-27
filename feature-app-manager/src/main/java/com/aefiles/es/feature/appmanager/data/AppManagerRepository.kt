@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -19,6 +20,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -86,53 +88,118 @@ class AppManagerRepository @Inject constructor(
     }
 
     suspend fun exportApk(app: AppInfoItem, destinationDir: File): File = withContext(Dispatchers.IO) {
-        if (!destinationDir.exists()) {
-            destinationDir.mkdirs()
+        if (!destinationDir.exists() && !destinationDir.mkdirs()) {
+            throw IOException("Cannot create backup folder: ${destinationDir.absolutePath}")
+        }
+        if (app.sourceDir.isBlank()) {
+            throw IOException("APK path unavailable for ${app.appName}")
         }
 
         val sourceApk = File(app.sourceDir)
+        if (!sourceApk.exists() || !sourceApk.canRead()) {
+            throw IOException("Cannot read APK file for ${app.appName}")
+        }
         val targetApk = File(destinationDir, app.sanitizedExportFileName)
 
-        FileInputStream(sourceApk).use { input ->
-            FileOutputStream(targetApk).use { output ->
-                input.copyTo(output)
+        try {
+            FileInputStream(sourceApk).use { input ->
+                FileOutputStream(targetApk).use { output ->
+                    input.copyTo(output, bufferSize = 64 * 1024)
+                    output.flush()
+                }
             }
+        } catch (e: Exception) {
+            targetApk.delete()
+            throw e
         }
+
+        MediaScannerConnection.scanFile(
+            context,
+            arrayOf(targetApk.absolutePath),
+            arrayOf("application/vnd.android.package-archive"),
+            null
+        )
 
         targetApk
     }
 
     fun batchExportApks(apps: List<AppInfoItem>, destinationDir: File): Flow<ApkExportProgress> = flow {
-        if (!destinationDir.exists()) {
-            destinationDir.mkdirs()
+        if (!destinationDir.exists() && !destinationDir.mkdirs()) {
+            emit(
+                ApkExportProgress(
+                    isCompleted = true,
+                    totalCount = apps.size,
+                    failedCount = apps.size,
+                    error = "Cannot create backup folder: ${destinationDir.absolutePath}"
+                )
+            )
+            return@flow
         }
 
         val total = apps.size
         val exported = mutableListOf<File>()
+        var failedCount = 0
+        var lastError: String? = null
 
         emit(ApkExportProgress(currentAppName = "Starting APK backup...", processedCount = 0, totalCount = total))
 
         var count = 0
         for (app in apps) {
-            emit(ApkExportProgress(currentAppName = app.appName, processedCount = count, totalCount = total))
+            emit(
+                ApkExportProgress(
+                    currentAppName = app.appName,
+                    processedCount = count,
+                    totalCount = total,
+                    failedCount = failedCount
+                )
+            )
             try {
+                if (app.sourceDir.isBlank()) {
+                    throw IOException("APK path unavailable")
+                }
                 val source = File(app.sourceDir)
-                if (source.exists()) {
-                    val target = File(destinationDir, app.sanitizedExportFileName)
+                if (!source.exists() || !source.canRead()) {
+                    throw IOException("Cannot read APK file")
+                }
+                val target = File(destinationDir, app.sanitizedExportFileName)
+                try {
                     FileInputStream(source).use { input ->
                         FileOutputStream(target).use { output ->
-                            input.copyTo(output)
+                            input.copyTo(output, bufferSize = 64 * 1024)
+                            output.flush()
                         }
                     }
                     exported.add(target)
+                } catch (e: Exception) {
+                    target.delete()
+                    throw e
                 }
             } catch (e: Exception) {
-                e.printStackTrace()
+                failedCount++
+                lastError = "${app.appName}: ${e.localizedMessage ?: "Export failed"}"
             }
             count++
         }
 
-        emit(ApkExportProgress(isCompleted = true, processedCount = total, totalCount = total, exportedFiles = exported))
+        if (exported.isNotEmpty()) {
+            MediaScannerConnection.scanFile(
+                context,
+                exported.map { it.absolutePath }.toTypedArray(),
+                Array(exported.size) { "application/vnd.android.package-archive" },
+                null
+            )
+        }
+
+        emit(
+            ApkExportProgress(
+                isCompleted = true,
+                processedCount = total,
+                totalCount = total,
+                failedCount = failedCount,
+                exportedFiles = exported,
+                error = lastError
+            )
+        )
     }.flowOn(Dispatchers.IO)
 
     fun launchApp(packageName: String): Boolean {

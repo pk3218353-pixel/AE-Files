@@ -8,11 +8,13 @@ import com.aefiles.es.feature.appmanager.domain.model.AppFilter
 import com.aefiles.es.feature.appmanager.domain.model.AppInfoItem
 import com.aefiles.es.feature.appmanager.domain.model.AppSortOrder
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
 
@@ -144,17 +146,27 @@ class AppManagerViewModel @Inject constructor(
         _uiState.update { it.copy(selectedPackages = emptySet(), isMultiSelectMode = false) }
     }
 
+    fun toggleMultiSelectMode() {
+        _uiState.update { state ->
+            val next = !state.isMultiSelectMode
+            state.copy(
+                isMultiSelectMode = next,
+                selectedPackages = if (!next) emptySet() else state.selectedPackages
+            )
+        }
+    }
+
     fun exportSingleApk(app: AppInfoItem) {
         viewModelScope.launch {
             try {
-                val destDir = repository.getDefaultBackupDirectory()
+                val destDir = withContext(Dispatchers.IO) { repository.getDefaultBackupDirectory() }
                 val target = repository.exportApk(app, destDir)
                 _uiState.update {
-                    it.copy(userMessage = "Exported APK to " + target.name)
+                    it.copy(userMessage = "Saved to Documents/Ae File Explorer/APKs/${target.name}")
                 }
             } catch (e: Exception) {
                 _uiState.update {
-                    it.copy(userMessage = "Failed to export APK: " + (e.localizedMessage ?: "Unknown error"))
+                    it.copy(userMessage = "Export failed: " + (e.localizedMessage ?: "Unknown error"))
                 }
             }
         }
@@ -165,14 +177,25 @@ class AppManagerViewModel @Inject constructor(
         if (selectedApps.isEmpty()) return
 
         viewModelScope.launch {
-            val destDir = repository.getDefaultBackupDirectory()
+            val destDir = withContext(Dispatchers.IO) { repository.getDefaultBackupDirectory() }
             repository.batchExportApks(selectedApps, destDir).collect { progress ->
-                _uiState.update {
-                    it.copy(
-                        exportProgress = progress,
-                        isMultiSelectMode = if (progress.isCompleted) false else it.isMultiSelectMode,
-                        selectedPackages = if (progress.isCompleted) emptySet() else it.selectedPackages
-                    )
+                if (progress.isCompleted) {
+                    val savedCount = progress.exportedFiles.size
+                    val msg = when {
+                        savedCount == 0 && progress.error != null -> "Backup failed: ${progress.error}"
+                        progress.failedCount > 0 -> "Backed up $savedCount APK(s), ${progress.failedCount} failed (${progress.error ?: "error"})"
+                        else -> "Backed up $savedCount APK(s) to Documents/Ae File Explorer/APKs"
+                    }
+                    _uiState.update {
+                        it.copy(
+                            exportProgress = null,
+                            isMultiSelectMode = false,
+                            selectedPackages = emptySet(),
+                            userMessage = msg
+                        )
+                    }
+                } else {
+                    _uiState.update { it.copy(exportProgress = progress) }
                 }
             }
         }

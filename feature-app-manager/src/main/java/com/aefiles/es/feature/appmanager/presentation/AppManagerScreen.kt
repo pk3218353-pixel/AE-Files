@@ -4,14 +4,16 @@ import com.aefiles.es.core.ui.theme.LocalAeGlassTokens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -43,9 +46,11 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.automirrored.outlined.Sort
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -58,6 +63,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -109,6 +115,13 @@ fun AppManagerScreen(
     val context = LocalContext.current
     var showSortMenu by remember { mutableStateOf(false) }
 
+    BackHandler(enabled = uiState.isSearching || uiState.isMultiSelectMode) {
+        when {
+            uiState.isSearching -> viewModel.closeSearch()
+            uiState.isMultiSelectMode -> viewModel.clearSelection()
+        }
+    }
+
     LaunchedEffect(uiState.userMessage) {
         uiState.userMessage?.let { msg ->
             snackbarHostState.showSnackbar(msg)
@@ -118,60 +131,97 @@ fun AppManagerScreen(
 
     Scaffold(
         topBar = {
-            if (uiState.isSearching) {
-                SearchAppTopBar(
-                    query = uiState.searchQuery,
-                    onQueryChange = viewModel::onSearchQueryChanged,
-                    onClose = viewModel::closeSearch,
-                    isDark = isDark
-                )
-            } else {
-                TopAppBar(
-                    title = {
-                        Text(
-                            text = "Installed Apps Manager",
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 17.sp
+            when {
+                uiState.isSearching -> {
+                    SearchAppTopBar(
+                        query = uiState.searchQuery,
+                        onQueryChange = viewModel::onSearchQueryChanged,
+                        onClose = viewModel::closeSearch,
+                        isDark = isDark
+                    )
+                }
+                uiState.isMultiSelectMode -> {
+                    TopAppBar(
+                        title = {
+                            Text(
+                                text = "${uiState.selectedPackages.size} selected",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 17.sp
+                                )
                             )
-                        )
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
-                        }
-                    },
-                    actions = {
-                        IconButton(onClick = viewModel::openSearch) {
-                            Icon(Icons.Outlined.Search, contentDescription = "Search apps")
-                        }
-                        Box {
-                            IconButton(onClick = { showSortMenu = true }) {
-                                Icon(Icons.AutoMirrored.Outlined.Sort, contentDescription = "Sort apps")
+                        },
+                        navigationIcon = {
+                            IconButton(onClick = viewModel::clearSelection) {
+                                Icon(Icons.Outlined.Close, contentDescription = "Exit selection")
                             }
-                            DropdownMenu(
-                                expanded = showSortMenu,
-                                onDismissRequest = { showSortMenu = false }
-                            ) {
-                                AppSortOrder.entries.forEach { sort ->
-                                    DropdownMenuItem(
-                                        text = { Text(sort.label) },
-                                        onClick = {
-                                            viewModel.setSortOrder(sort)
-                                            showSortMenu = false
-                                        }
-                                    )
+                        },
+                        actions = {
+                            IconButton(onClick = viewModel::selectAll) {
+                                Icon(Icons.Outlined.SelectAll, contentDescription = "Select all apps")
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = if (isDark) Color(0xFF0A1118) else Color(0xFFF8FAFC)
+                        )
+                    )
+                }
+                else -> {
+                    TopAppBar(
+                        title = {
+                            Text(
+                                text = "Installed Apps Manager",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 17.sp
+                                )
+                            )
+                        },
+                        navigationIcon = {
+                            IconButton(onClick = onBack) {
+                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
+                            }
+                        },
+                        actions = {
+                            IconButton(onClick = viewModel::toggleMultiSelectMode) {
+                                Icon(Icons.Outlined.SelectAll, contentDescription = "Select apps for backup")
+                            }
+                            IconButton(onClick = viewModel::openSearch) {
+                                Icon(Icons.Outlined.Search, contentDescription = "Search apps")
+                            }
+                            Box {
+                                IconButton(onClick = { showSortMenu = true }) {
+                                    Icon(Icons.AutoMirrored.Outlined.Sort, contentDescription = "Sort apps")
+                                }
+                                DropdownMenu(
+                                    expanded = showSortMenu,
+                                    onDismissRequest = { showSortMenu = false }
+                                ) {
+                                    AppSortOrder.entries.forEach { sort ->
+                                        DropdownMenuItem(
+                                            text = { Text(sort.label) },
+                                            onClick = {
+                                                viewModel.setSortOrder(sort)
+                                                showSortMenu = false
+                                            }
+                                        )
+                                    }
                                 }
                             }
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = if (isDark) Color(0xFF0A1118) else Color(0xFFF8FAFC)
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = if (isDark) Color(0xFF0A1118) else Color(0xFFF8FAFC)
+                        )
                     )
-                )
+                }
             }
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.navigationBarsPadding()
+            )
+        },
         containerColor = MaterialTheme.colorScheme.background,
         modifier = modifier.fillMaxSize()
     ) { paddingValues ->
@@ -253,6 +303,7 @@ fun AppManagerScreen(
                 exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
                     .padding(bottom = 20.dp, start = 16.dp, end = 16.dp)
             ) {
                 Surface(
@@ -301,6 +352,44 @@ fun AppManagerScreen(
                         color = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
                     )
                 }
+            }
+
+            val exportProgress = uiState.exportProgress
+            if (exportProgress != null && !exportProgress.isCompleted) {
+                val fraction = if (exportProgress.totalCount > 0) {
+                    (exportProgress.processedCount.toFloat() / exportProgress.totalCount).coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
+                AlertDialog(
+                    onDismissRequest = {},
+                    title = {
+                        Text(
+                            text = "Backing up APKs",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                        )
+                    },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = exportProgress.currentAppName,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            LinearProgressIndicator(
+                                progress = { fraction },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text(
+                                text = "${exportProgress.processedCount} / ${exportProgress.totalCount}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
+                    confirmButton = {}
+                )
             }
         }
     }
@@ -387,6 +476,7 @@ private fun AppManagerStatsPill(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AppItemCard(
     item: AppInfoItem,
@@ -406,9 +496,12 @@ private fun AppItemCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = {
-                if (isMultiSelectMode) onToggleSelect() else onLaunch()
-            }),
+            .combinedClickable(
+                onClick = {
+                    if (isMultiSelectMode) onToggleSelect() else onLaunch()
+                },
+                onLongClick = onToggleSelect
+            ),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (isSelected) {
