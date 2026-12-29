@@ -2,6 +2,7 @@ package com.aefiles.es.feature.mediaviewer.presentation.video
 
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -9,7 +10,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,6 +53,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,8 +61,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -104,6 +116,35 @@ fun VideoPlayerScreen(
     var currentSpeed by remember { mutableFloatStateOf(1f) }
     var isSpeedMenuOpen by remember { mutableStateOf(false) }
     var resizeMode by remember { mutableStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
+    var interactionTick by remember { mutableIntStateOf(0) }
+    var isBackFocused by remember { mutableStateOf(false) }
+    var isRewindFocused by remember { mutableStateOf(false) }
+    var isPlayFocused by remember { mutableStateOf(false) }
+    var isForwardFocused by remember { mutableStateOf(false) }
+    val rootFocusRequester = remember { FocusRequester() }
+    val playFocusRequester = remember { FocusRequester() }
+
+    val showControls: () -> Unit = {
+        isControlsVisible = true
+        interactionTick++
+    }
+
+    BackHandler(enabled = true) {
+        onBack()
+    }
+
+    LaunchedEffect(Unit) {
+        runCatching { rootFocusRequester.requestFocus() }
+    }
+
+    LaunchedEffect(isControlsVisible) {
+        if (isControlsVisible) {
+            delay(80)
+            runCatching { playFocusRequester.requestFocus() }
+        } else {
+            runCatching { rootFocusRequester.requestFocus() }
+        }
+    }
 
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
@@ -135,10 +176,10 @@ fun VideoPlayerScreen(
         }
     }
 
-    // Auto-hide controls timer
-    LaunchedEffect(isControlsVisible, isPlaying) {
-        if (isControlsVisible && isPlaying) {
-            delay(4000)
+    // Auto-hide controls timer (resets on remote/touch interaction)
+    LaunchedEffect(isControlsVisible, isPlaying, interactionTick) {
+        if (isControlsVisible && isPlaying && !isSpeedMenuOpen) {
+            delay(5000)
             isControlsVisible = false
         }
     }
@@ -147,10 +188,87 @@ fun VideoPlayerScreen(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
+            .focusRequester(rootFocusRequester)
+            .focusable()
+            .onPreviewKeyEvent { keyEvent ->
+                if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (keyEvent.key) {
+                    Key.Back, Key.Escape -> {
+                        if (isSpeedMenuOpen) {
+                            isSpeedMenuOpen = false
+                            true
+                        } else {
+                            onBack()
+                            true
+                        }
+                    }
+                    Key.MediaPlayPause -> {
+                        if (isPlaying) exoPlayer.pause() else exoPlayer.play()
+                        showControls()
+                        true
+                    }
+                    Key.MediaPlay -> {
+                        exoPlayer.play()
+                        showControls()
+                        true
+                    }
+                    Key.MediaPause -> {
+                        exoPlayer.pause()
+                        showControls()
+                        true
+                    }
+                    Key.MediaFastForward -> {
+                        val next = (exoPlayer.currentPosition + 10_000L).coerceAtMost(durationMs)
+                        exoPlayer.seekTo(next)
+                        showControls()
+                        true
+                    }
+                    Key.MediaRewind -> {
+                        val prev = (exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)
+                        exoPlayer.seekTo(prev)
+                        showControls()
+                        true
+                    }
+                    Key.DirectionRight -> {
+                        if (!isControlsVisible) {
+                            val next = (exoPlayer.currentPosition + 10_000L).coerceAtMost(durationMs)
+                            exoPlayer.seekTo(next)
+                            showControls()
+                            true
+                        } else {
+                            interactionTick++
+                            false
+                        }
+                    }
+                    Key.DirectionLeft -> {
+                        if (!isControlsVisible) {
+                            val prev = (exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)
+                            exoPlayer.seekTo(prev)
+                            showControls()
+                            true
+                        } else {
+                            interactionTick++
+                            false
+                        }
+                    }
+                    Key.DirectionCenter, Key.Enter, Key.DirectionUp, Key.DirectionDown -> {
+                        if (!isControlsVisible) {
+                            showControls()
+                            true
+                        } else {
+                            interactionTick++
+                            false
+                        }
+                    }
+                    else -> false
+                }
+            }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
-            ) { isControlsVisible = !isControlsVisible }
+            ) {
+                if (isControlsVisible) isControlsVisible = false else showControls()
+            }
     ) {
         // ExoPlayer View
         AndroidView(
@@ -214,7 +332,13 @@ fun VideoPlayerScreen(
                             onClick = onBack,
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.15f))
+                                .background(if (isBackFocused) Color(0xFF0284C7) else Color.White.copy(alpha = 0.15f))
+                                .border(
+                                    width = if (isBackFocused) 2.5.dp else 0.dp,
+                                    color = if (isBackFocused) Color(0xFF7DD3FC) else Color.Transparent,
+                                    shape = CircleShape
+                                )
+                                .onFocusChanged { isBackFocused = it.hasFocus }
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -286,11 +410,18 @@ fun VideoPlayerScreen(
                     onClick = {
                         val newPos = (exoPlayer.currentPosition - 10000L).coerceAtLeast(0L)
                         exoPlayer.seekTo(newPos)
+                        showControls()
                     },
                     modifier = Modifier
                         .size(52.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.15f))
+                        .background(if (isRewindFocused) Color(0xFF0284C7) else Color.White.copy(alpha = 0.15f))
+                        .border(
+                            width = if (isRewindFocused) 2.5.dp else 0.dp,
+                            color = if (isRewindFocused) Color(0xFF7DD3FC) else Color.Transparent,
+                            shape = CircleShape
+                        )
+                        .onFocusChanged { isRewindFocused = it.hasFocus }
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Replay10,
@@ -304,11 +435,19 @@ fun VideoPlayerScreen(
                 IconButton(
                     onClick = {
                         if (isPlaying) exoPlayer.pause() else exoPlayer.play()
+                        showControls()
                     },
                     modifier = Modifier
                         .size(72.dp)
+                        .focusRequester(playFocusRequester)
                         .clip(CircleShape)
                         .background(Color(0xFF00E5FF))
+                        .border(
+                            width = if (isPlayFocused) 3.5.dp else 0.dp,
+                            color = if (isPlayFocused) Color.White else Color.Transparent,
+                            shape = CircleShape
+                        )
+                        .onFocusChanged { isPlayFocused = it.hasFocus }
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -322,11 +461,18 @@ fun VideoPlayerScreen(
                     onClick = {
                         val newPos = (exoPlayer.currentPosition + 10000L).coerceAtMost(durationMs)
                         exoPlayer.seekTo(newPos)
+                        showControls()
                     },
                     modifier = Modifier
                         .size(52.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.15f))
+                        .background(if (isForwardFocused) Color(0xFF0284C7) else Color.White.copy(alpha = 0.15f))
+                        .border(
+                            width = if (isForwardFocused) 2.5.dp else 0.dp,
+                            color = if (isForwardFocused) Color(0xFF7DD3FC) else Color.Transparent,
+                            shape = CircleShape
+                        )
+                        .onFocusChanged { isForwardFocused = it.hasFocus }
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Forward10,

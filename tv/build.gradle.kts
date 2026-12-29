@@ -115,6 +115,9 @@ dependencies {
     implementation(project(":core-data"))
     implementation(project(":feature-local-files"))
     implementation(project(":feature-media-viewer"))
+    implementation(project(":feature-archive"))
+    implementation(project(":feature-storage-analyzer"))
+    implementation(project(":feature-app-manager"))
     implementation(project(":feature-network-client"))
     implementation(project(":feature-network-server"))
 
@@ -144,6 +147,7 @@ dependencies {
     // Coroutines & Coil
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.coil.compose)
+    implementation(libs.coil.video)
 
     // Testing & Debug
     testImplementation(libs.junit)
