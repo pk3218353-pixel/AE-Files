@@ -23,8 +23,8 @@ Pre-built signed APKs for testing are published on **GitHub Releases** (raw `.ap
 
 | Variant | Package ID | Target | Download |
 | :--- | :--- | :--- | :--- |
-| **Mobile (Phone & Tablet)** | `com.aefiles.es` | Android 8.0+ | [Latest Release — Mobile APK](https://github.com/pk3218353-pixel/AE-Files/releases/latest) (`AE-Files-v2.4.0-Mobile-Signed-Release.apk`) |
-| **Android TV** | `com.aefiles.es.tv` | Android TV 8.0+ | [Latest Release — TV APK](https://github.com/pk3218353-pixel/AE-Files/releases/latest) (`AE-Files-v1.0.0-TV-Signed-Release.apk`) |
+| **Mobile (Phone & Tablet)** | `com.aefiles.es` | Android 8.0+ | [Download Mobile APK (v2.4.0)](https://github.com/pk3218353-pixel/AE-Files/releases/download/v2.4.0/AE-Files-v2.4.0-Mobile-Signed-Release.apk) |
+| **Android TV** | `com.aefiles.es.tv` | Android TV 8.0+ | [Download TV APK (v1.0.0)](https://github.com/pk3218353-pixel/AE-Files/releases/download/v2.4.0/AE-Files-v1.0.0-TV-Signed-Release.apk) |
 
 > **Tip:** Both apps support independent side-by-side installation and share the same core storage, streaming, archive, and network engines.
 
